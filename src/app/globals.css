@@ -1,0 +1,155 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-body), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-heading: var(--font-headline), "Plus Jakarta Sans", var(--font-body), sans-serif;
+  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --bg: #F5F4F0;
+  --surface: #FFFFFF;
+  --surface-muted: #ECEAE3;
+  --text: #181C1B;
+  --text-muted: #555E5B;
+  --border: #DCD9CF;
+  --accent: #143D32;
+  --accent-hover: #0F2E26;
+  --sage: #6E9B87;
+  --steel: #5E8EB5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body), "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-headline), "Plus Jakarta Sans", var(--font-body), sans-serif;
+}
+
+.print-only {
+  display: none;
+}
+
+@keyframes gtm-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes gtm-float-lock {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes gtm-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes gtm-check-pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-gtm-shimmer {
+  background: linear-gradient(90deg, #E5E2D9 25%, #F5F4F0 50%, #E5E2D9 75%);
+  background-size: 200% 100%;
+  animation: gtm-shimmer 2.4s linear infinite;
+}
+
+.animate-gtm-float {
+  animation: gtm-float-lock 3s ease-in-out infinite;
+}
+
+.animate-gtm-fade-up {
+  animation: gtm-fade-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-gtm-check-pop {
+  animation: gtm-check-pop 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gtm-shimmer,
+  .animate-gtm-float,
+  .animate-gtm-fade-up,
+  .animate-gtm-check-pop {
+    animation: none !important;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #181C1B !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-break-inside-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-break-before {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .shadow-sm,
+  .shadow-md,
+  .shadow-lg,
+  .shadow-xl {
+    box-shadow: none !important;
+  }
+
+  .print-section {
+    display: block !important;
+  }
+}

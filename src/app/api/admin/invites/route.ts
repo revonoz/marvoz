@@ -1,0 +1,59 @@
+import { NextResponse } from "next/server";
+import { isAdminAuthenticated } from "@/lib/auth";
+import { createInviteCode, listInviteCodes, setInviteRevoked } from "@/lib/invites";
+import { listLeads } from "@/lib/leads";
+import { listAllReportsForAdmin } from "@/lib/storage";
+
+export async function GET(request: Request) {
+  if (!(await isAdminAuthenticated(request))) {
+    return NextResponse.json({ error: "Admin access required." }, { status: 401 });
+  }
+  const url = new URL(request.url);
+  const inviteCode = url.searchParams.get("inviteCode") || undefined;
+  const [invites, leads, reports] = await Promise.all([
+    listInviteCodes(),
+    listLeads(50),
+    listAllReportsForAdmin(100, inviteCode),
+  ]);
+  return NextResponse.json({ invites, leads, reports });
+}
+
+export async function POST(request: Request) {
+  if (!(await isAdminAuthenticated(request))) {
+    return NextResponse.json({ error: "Admin access required." }, { status: 401 });
+  }
+  try {
+    const body = (await request.json()) as {
+      label?: string;
+      maxUses?: number | null;
+      expiresInDays?: number | null;
+    };
+    const invite = await createInviteCode({
+      label: body.label,
+      maxUses: body.maxUses ?? null,
+      expiresInDays: body.expiresInDays ?? null,
+    });
+    return NextResponse.json({ invite }, { status: 201 });
+  } catch {
+    return NextResponse.json({ error: "Failed to generate invite code." }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  if (!(await isAdminAuthenticated(request))) {
+    return NextResponse.json({ error: "Admin access required." }, { status: 401 });
+  }
+  try {
+    const body = (await request.json()) as { id?: string; revoked?: boolean };
+    if (!body.id || typeof body.revoked !== "boolean") {
+      return NextResponse.json({ error: "id and revoked boolean are required." }, { status: 400 });
+    }
+    const updated = await setInviteRevoked(body.id, body.revoked);
+    if (!updated) {
+      return NextResponse.json({ error: "Invite code not found." }, { status: 404 });
+    }
+    return NextResponse.json({ invite: updated });
+  } catch {
+    return NextResponse.json({ error: "Failed to update invite code." }, { status: 500 });
+  }
+}
