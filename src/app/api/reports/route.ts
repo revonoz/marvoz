@@ -7,7 +7,7 @@ export async function GET(request: Request) {
   if (!session.authenticated) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  // Strictly isolated: returns ONLY reports created in this caller's private session
-  const reports = await listReports(15, session.sessionId);
-  return NextResponse.json({ reports });
+  const offset = Math.max(0, Number.parseInt(new URL(request.url).searchParams.get("offset") || "0", 10) || 0);
+  const reports = await listReports(16, session.sessionId, Math.min(offset, 1000000));
+  return NextResponse.json({ reports: reports.slice(0, 15), hasMore: reports.length > 15 });
 }

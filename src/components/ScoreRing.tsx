@@ -1,5 +1,3 @@
-"use client";
-
 import type { Grade } from "@/lib/types";
 
 export function getScoreColor(score: number): string {
@@ -53,10 +51,11 @@ export function ScoreRing({
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
+          style={{ transition: "stroke-dashoffset 600ms cubic-bezier(0.22, 1, 0.36, 1)" }}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="text-3xl font-bold tracking-tight text-[#181C1B]">{clamped}</span>
+        <span className="tabular-nums text-3xl font-bold tracking-tight text-[#181C1B]">{clamped}</span>
         <span className="font-mono text-[11px] font-semibold uppercase tracking-wider" style={{ color }}>
           Grade {grade}
         </span>

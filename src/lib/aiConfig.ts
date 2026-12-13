@@ -1,9 +1,8 @@
-import fs from "fs/promises";
-import path from "path";
+import { saveSetting, setting, transaction } from "./db";
+import { geminiKey } from "./vault";
 import type { AiModelConfig, GeminiModelOption } from "./types";
 
-const DATA_DIR = path.join(process.cwd(), "data");
-const AI_CONFIG_FILE = path.join(DATA_DIR, "ai-config.json");
+export const safeModel = (id: string) => /^gemini-[a-z0-9.-]{1,55}$/.test(id);
 
 export const DEFAULT_PRO_MODEL = "gemini-3.1-pro-preview";
 export const DEFAULT_FALLBACK_MODEL = "gemini-3.5-flash-lite";
@@ -31,164 +30,130 @@ export const CURATED_GEMINI_MODELS: GeminiModelOption[] = [
   },
 ];
 
-let writeLock: Promise<void> = Promise.resolve();
-
 function getDefaultConfig(): AiModelConfig {
   return {
-    activeModel: process.env.GEMINI_MODEL?.trim() || DEFAULT_PRO_MODEL,
+    activeModel: safeModel(process.env.GEMINI_MODEL || "") ? process.env.GEMINI_MODEL! : DEFAULT_PRO_MODEL,
     fallbackModel: DEFAULT_FALLBACK_MODEL,
     creditBudgetUsd: 10,
     estimatedSpentUsd: 0,
     totalInputTokens: 0,
     totalOutputTokens: 0,
     totalAiCalls: 0,
-    lastStatus: process.env.GEMINI_API_KEY?.trim() ? "ok" : "unconfigured",
+    lastStatus: geminiKey() ? "ok" : "unconfigured",
   };
 }
 
 export function estimateCostUsd(model: string, inputTokens: number, outputTokens: number): number {
   const m = model.toLowerCase();
-  let inPerM = 0.3;
-  let outPerM = 2.5;
-  if (m.includes("pro")) {
-    inPerM = 1.25;
-    outPerM = 10.0;
-  } else if (m.includes("flash-lite") || m.includes("lite")) {
-    inPerM = 0.1;
-    outPerM = 0.4;
-  }
+  // Standard estimates per million tokens. Custom model prices are conservative placeholders.
+  // https://ai.google.dev/gemini-api/docs/pricing
+  const [inPerM, outPerM] =
+    m === "gemini-3.5-flash-lite"
+      ? [0.3, 2.5]
+      : m === "gemini-3.1-pro-preview"
+        ? [2, 12]
+        : m === "gemini-3.1-flash-lite"
+          ? [0.25, 1.5]
+          : [5, 30];
   const cost = (Math.max(0, inputTokens) / 1_000_000) * inPerM + (Math.max(0, outputTokens) / 1_000_000) * outPerM;
   return Number(cost.toFixed(6));
 }
 
-async function ensureConfigFile(): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  try {
-    await fs.access(AI_CONFIG_FILE);
-  } catch {
-    await fs.writeFile(AI_CONFIG_FILE, JSON.stringify(getDefaultConfig(), null, 2), "utf8");
-  }
+function readConfig(): AiModelConfig {
+  const defaults = getDefaultConfig();
+  const raw = setting<AiModelConfig>("config");
+  if (!raw) return defaults;
+  // Only include documented settings in the admin response.
+  const config = { ...defaults };
+  for (const k of [
+    "creditBudgetUsd",
+    "estimatedSpentUsd",
+    "totalAiCalls",
+    "totalInputTokens",
+    "totalOutputTokens",
+  ] as const)
+    config[k] = Number.isFinite(raw[k]) && raw[k] >= 0 ? raw[k] : k === "creditBudgetUsd" ? 0 : defaults[k];
+  config.activeModel = raw.activeModel;
+  config.fallbackModel = raw.fallbackModel;
+  config.lastStatus = raw.lastStatus;
+  config.lastUpdatedAt = raw.lastUpdatedAt;
+  config.lastError = raw.lastError;
+  if (!safeModel(config.activeModel)) config.activeModel = defaults.activeModel;
+  if (!safeModel(config.fallbackModel)) config.fallbackModel = defaults.fallbackModel;
+  if (defaults.lastStatus === "unconfigured") config.lastStatus = "unconfigured";
+  return config;
 }
-
-async function readConfigRaw(): Promise<AiModelConfig> {
-  await ensureConfigFile();
-  try {
-    const raw = await fs.readFile(AI_CONFIG_FILE, "utf8");
-    const parsed = JSON.parse(raw) as Partial<AiModelConfig>;
-    const def = getDefaultConfig();
-    const hasKey = Boolean(process.env.GEMINI_API_KEY?.trim());
-    const rawStatus = parsed.lastStatus || def.lastStatus;
-    const normalizedStatus = rawStatus === "unconfigured" && hasKey ? "ok" : rawStatus;
-
-    return {
-      activeModel: parsed.activeModel?.trim() || def.activeModel,
-      fallbackModel: parsed.fallbackModel?.trim() || def.fallbackModel,
-      creditBudgetUsd:
-        typeof parsed.creditBudgetUsd === "number" && Number.isFinite(parsed.creditBudgetUsd) && parsed.creditBudgetUsd >= 0
-          ? parsed.creditBudgetUsd
-          : def.creditBudgetUsd,
-      estimatedSpentUsd:
-        typeof parsed.estimatedSpentUsd === "number" && Number.isFinite(parsed.estimatedSpentUsd) && parsed.estimatedSpentUsd >= 0
-          ? parsed.estimatedSpentUsd
-          : 0,
-      totalInputTokens: typeof parsed.totalInputTokens === "number" ? parsed.totalInputTokens : 0,
-      totalOutputTokens: typeof parsed.totalOutputTokens === "number" ? parsed.totalOutputTokens : 0,
-      totalAiCalls: typeof parsed.totalAiCalls === "number" ? parsed.totalAiCalls : 0,
-      lastStatus: normalizedStatus,
-      lastError: normalizedStatus === "ok" ? undefined : parsed.lastError,
-      lastUpdatedAt: parsed.lastUpdatedAt,
-    };
-  } catch {
-    return getDefaultConfig();
-  }
+export async function getAiConfig() {
+  return readConfig();
 }
-
-async function writeConfigRaw(cfg: AiModelConfig): Promise<void> {
-  await ensureConfigFile();
-  const tmpPath = `${AI_CONFIG_FILE}.${Date.now()}.tmp`;
-  await fs.writeFile(tmpPath, JSON.stringify(cfg, null, 2), "utf8");
-  await fs.rename(tmpPath, AI_CONFIG_FILE);
-}
-
-function withLock<T>(fn: () => Promise<T>): Promise<T> {
-  let result!: T;
-  let caught: unknown;
-  let hasError = false;
-  const next = writeLock.then(async () => {
-    try {
-      result = await fn();
-    } catch (err) {
-      hasError = true;
-      caught = err;
-    }
-  });
-  writeLock = next.catch(() => {});
-  return next.then(() => {
-    if (hasError) throw caught;
-    return result;
-  });
-}
-
-export async function getAiConfig(): Promise<AiModelConfig> {
-  return readConfigRaw();
-}
-
 export async function updateAiConfig(patch: {
   activeModel?: string;
   fallbackModel?: string;
   creditBudgetUsd?: number;
   resetUsage?: boolean;
-}): Promise<AiModelConfig> {
-  return withLock(async () => {
-    const current = await readConfigRaw();
-    const hasKey = Boolean(process.env.GEMINI_API_KEY?.trim());
-    const modelChanged = patch.activeModel !== undefined || patch.fallbackModel !== undefined;
-    const clearErrorState = Boolean(patch.resetUsage || modelChanged);
-
-    const updated: AiModelConfig = {
-      ...current,
-      activeModel: patch.activeModel !== undefined ? patch.activeModel.trim() || current.activeModel : current.activeModel,
-      fallbackModel:
-        patch.fallbackModel !== undefined ? patch.fallbackModel.trim() || current.fallbackModel : current.fallbackModel,
-      creditBudgetUsd:
-        typeof patch.creditBudgetUsd === "number" && Number.isFinite(patch.creditBudgetUsd) && patch.creditBudgetUsd >= 0
-          ? Number(patch.creditBudgetUsd.toFixed(2))
-          : current.creditBudgetUsd,
-      estimatedSpentUsd: patch.resetUsage ? 0 : current.estimatedSpentUsd,
-      totalInputTokens: patch.resetUsage ? 0 : current.totalInputTokens,
-      totalOutputTokens: patch.resetUsage ? 0 : current.totalOutputTokens,
-      totalAiCalls: patch.resetUsage ? 0 : current.totalAiCalls,
-      lastStatus: clearErrorState ? (hasKey ? "ok" : "unconfigured") : current.lastStatus,
-      lastError: clearErrorState ? undefined : current.lastError,
-      lastUpdatedAt: new Date().toISOString(),
-    };
-    await writeConfigRaw(updated);
-    return updated;
+}) {
+  return transaction(() => {
+    const c = readConfig();
+    if (patch.activeModel && safeModel(patch.activeModel)) c.activeModel = patch.activeModel;
+    if (patch.fallbackModel && safeModel(patch.fallbackModel)) c.fallbackModel = patch.fallbackModel;
+    if (
+      typeof patch.creditBudgetUsd === "number" &&
+      Number.isFinite(patch.creditBudgetUsd) &&
+      patch.creditBudgetUsd >= 0
+    )
+      c.creditBudgetUsd = Number(patch.creditBudgetUsd.toFixed(2));
+    if (patch.resetUsage) c.estimatedSpentUsd = c.totalInputTokens = c.totalOutputTokens = c.totalAiCalls = 0;
+    c.lastStatus = geminiKey() ? "ok" : "unconfigured";
+    delete c.lastError;
+    c.lastUpdatedAt = new Date().toISOString();
+    saveSetting("config", c);
+    return c;
   });
 }
-
+export function reserve(id: string, cost: number) {
+  return transaction((sql) => {
+    sql.prepare("DELETE FROM reservations WHERE expires<=?").run(Date.now());
+    const held = Number(sql.prepare("SELECT SUM(cost) AS total FROM reservations").get()?.total || 0);
+    const c = readConfig();
+    if (c.creditBudgetUsd - c.estimatedSpentUsd - held < cost) return false;
+    sql.prepare("INSERT INTO reservations VALUES(?,?,?)").run(id, cost, Date.now() + 120000);
+    return true;
+  });
+}
 export async function recordAiUsage(entry: {
   model: string;
   inputTokens: number;
   outputTokens: number;
   status: "ok" | "depleted" | "error";
   error?: string;
-}): Promise<AiModelConfig> {
-  return withLock(async () => {
-    const current = await readConfigRaw();
-    const cost = entry.status === "ok" ? estimateCostUsd(entry.model, entry.inputTokens, entry.outputTokens) : 0;
-    const updated: AiModelConfig = {
-      ...current,
-      estimatedSpentUsd: Number((current.estimatedSpentUsd + cost).toFixed(6)),
-      totalInputTokens: current.totalInputTokens + Math.max(0, entry.inputTokens),
-      totalOutputTokens: current.totalOutputTokens + Math.max(0, entry.outputTokens),
-      totalAiCalls: current.totalAiCalls + (entry.status === "ok" ? 1 : 0),
-      lastStatus: entry.status,
-      lastError: entry.error ? entry.error.slice(0, 220) : undefined,
-      lastUpdatedAt: new Date().toISOString(),
-    };
-    await writeConfigRaw(updated);
-    return updated;
+  reservation?: string;
+  searchQueries?: number;
+}) {
+  return transaction((sql) => {
+    if (entry.reservation) sql.prepare("DELETE FROM reservations WHERE id=?").run(entry.reservation);
+    const c = readConfig();
+    c.totalInputTokens += entry.inputTokens;
+    c.totalOutputTokens += entry.outputTokens;
+    if (entry.status === "ok") {
+      c.estimatedSpentUsd = Number(
+        (
+          c.estimatedSpentUsd +
+          estimateCostUsd(entry.model, entry.inputTokens, entry.outputTokens) +
+          (entry.searchQueries || 0) * 0.014
+        ).toFixed(6),
+      );
+      c.totalAiCalls++;
+    }
+    c.lastStatus = entry.status;
+    c.lastError =
+      entry.status === "ok"
+        ? undefined
+        : entry.status === "depleted"
+          ? "Provider quota reached."
+          : "Model request failed. Check the key and model.";
+    c.lastUpdatedAt = new Date().toISOString();
+    saveSetting("config", c);
+    return c;
   });
 }
 
@@ -197,7 +162,7 @@ export function computeCreditsLeftUsd(config: AiModelConfig): number {
 }
 
 export async function listAvailableGeminiModels(): Promise<GeminiModelOption[]> {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  const apiKey = geminiKey();
   if (!apiKey) return CURATED_GEMINI_MODELS;
 
   try {
@@ -221,7 +186,7 @@ export async function listAvailableGeminiModels(): Promise<GeminiModelOption[]> 
         (m) =>
           m.name?.startsWith("models/gemini-") &&
           Array.isArray(m.supportedGenerationMethods) &&
-          m.supportedGenerationMethods.includes("generateContent")
+          m.supportedGenerationMethods.includes("generateContent"),
       )
       .map((m) => ({
         id: (m.name || "").replace(/^models\//, ""),

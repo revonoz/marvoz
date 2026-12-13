@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -13,7 +13,6 @@ import {
   Cpu,
   ExternalLink,
   KeyRound,
-  Lock,
   LogOut,
   Plus,
   RotateCcw,
@@ -24,6 +23,7 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
+import { SearchKeyField } from "@/components/SearchKeyField";
 import { MarvozMark } from "@/components/MarvozLogo";
 import { getGradeBadgeClass } from "@/components/ScoreRing";
 import { BRAND } from "@/lib/brand";
@@ -43,7 +43,6 @@ function getInviteStatus(inv: InviteCode): { label: string; className: string } 
 export default function AdminDashboardPage() {
   const [checked, setChecked] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
-  const [usingDefaultAdminCode, setUsingDefaultAdminCode] = useState(false);
   const [adminCode, setAdminCode] = useState("");
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
@@ -52,11 +51,28 @@ export default function AdminDashboardPage() {
   const [leads, setLeads] = useState<LeadSubmission[]>([]);
   const [reports, setReports] = useState<ReportSummary[]>([]);
   const [selectedCodeFilter, setSelectedCodeFilter] = useState<string>("ALL");
+  const [adminError, setAdminError] = useState("");
+  const reportsByCode = useMemo(() => {
+    const groups = new Map<string, ReportSummary[]>();
+    for (const report of reports) {
+      const code = (report.inviteCode || "LEGACY_UNKNOWN").toUpperCase();
+      const group = groups.get(code);
+      if (group) group.push(report);
+      else groups.set(code, [report]);
+    }
+    return groups;
+  }, [reports]);
+  const visibleReports =
+    selectedCodeFilter === "ALL" ? reports : reportsByCode.get(selectedCodeFilter.toUpperCase()) || [];
+  const inviteLookup = useMemo(() => new Map(invites.map((i) => [i.code, i])), [invites]);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [clearingAll, setClearingAll] = useState<boolean>(false);
   const [aiConfig, setAiConfig] = useState<AiModelConfig | null>(null);
   const [creditsLeftUsd, setCreditsLeftUsd] = useState<number>(0);
   const [apiKeyConfigured, setApiKeyConfigured] = useState<boolean>(false);
+  const [keyStatus, setKeyStatus] = useState("");
+  const [searchKeys, setSearchKeys] = useState({ serpapi: "", firecrawl: "", exa: "" });
+  const [draftKey, setDraftKey] = useState("");
   const [availableModels, setAvailableModels] = useState<GeminiModelOption[]>([]);
   const [draftModel, setDraftModel] = useState<string>("gemini-3.1-pro-preview");
   const [draftCustomModel, setDraftCustomModel] = useState<string>("");
@@ -74,34 +90,47 @@ export default function AdminDashboardPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   async function loadAdminData() {
-    const [invRes, aiRes] = await Promise.all([
-      fetch("/api/admin/invites"),
-      fetch("/api/admin/ai-config"),
-    ]);
-    if (invRes.ok) {
-      const data = (await invRes.json()) as {
-        invites: InviteCode[];
-        leads: LeadSubmission[];
-        reports: ReportSummary[];
-      };
-      setInvites(data.invites || []);
-      setLeads(data.leads || []);
-      setReports(data.reports || []);
-    }
-    if (aiRes.ok) {
-      const aiData = (await aiRes.json()) as {
-        config: AiModelConfig;
-        creditsLeftUsd: number;
-        apiKeyConfigured: boolean;
-        availableModels: GeminiModelOption[];
-      };
-      setAiConfig(aiData.config);
-      setCreditsLeftUsd(aiData.creditsLeftUsd);
-      setApiKeyConfigured(aiData.apiKeyConfigured);
-      setAvailableModels(aiData.availableModels || []);
-      setDraftModel(aiData.config.activeModel);
-      setDraftFallback(aiData.config.fallbackModel);
-      setDraftBudget(String(aiData.config.creditBudgetUsd));
+    setAdminError("");
+    try {
+      const [invRes, aiRes] = await Promise.all([fetch("/api/admin/invites"), fetch("/api/admin/ai-config")]);
+      if (invRes.status === 401 || aiRes.status === 401) {
+        setAuthenticated(false);
+        setDraftKey("");
+        setAuthError("Your session expired. Sign in again.");
+        return;
+      }
+      if (!invRes.ok || !aiRes.ok) setAdminError("Some dashboard data could not be loaded. Retry to refresh.");
+      if (invRes.ok) {
+        const data = (await invRes.json()) as {
+          invites: InviteCode[];
+          leads: LeadSubmission[];
+          reports: ReportSummary[];
+        };
+        setInvites(data.invites || []);
+        setLeads(data.leads || []);
+        setReports(data.reports || []);
+      }
+      if (aiRes.ok) {
+        const aiData = (await aiRes.json()) as {
+          config: AiModelConfig;
+          creditsLeftUsd: number;
+          apiKeyConfigured: boolean;
+          keyStatus: string;
+          searchKeys: typeof searchKeys;
+          availableModels: GeminiModelOption[];
+        };
+        setAiConfig(aiData.config);
+        setCreditsLeftUsd(aiData.creditsLeftUsd);
+        setApiKeyConfigured(aiData.apiKeyConfigured);
+        setKeyStatus(aiData.keyStatus);
+        setSearchKeys(aiData.searchKeys);
+        setAvailableModels(aiData.availableModels || []);
+        setDraftModel(aiData.config.activeModel);
+        setDraftFallback(aiData.config.fallbackModel);
+        setDraftBudget(String(aiData.config.creditBudgetUsd));
+      }
+    } catch {
+      setAdminError("Dashboard unavailable. Check the connection and retry.");
     }
   }
 
@@ -130,25 +159,42 @@ export default function AdminDashboardPage() {
         setDraftCustomModel("");
         setAiSavedMsg(resetUsage ? "Spend counter reset." : `Saved active model: ${d.config.activeModel}`);
         setTimeout(() => setAiSavedMsg(""), 3000);
-      }
+      } else setAiTestError((await res.json()).error || "Could not save settings.");
+    } catch {
+      setAiTestError("Could not reach the server.");
     } finally {
       setSavingAi(false);
     }
   }
 
-  async function handleTestAiModel() {
+  async function handleTestAiModel(action: "test" | "save" | "remove" = "test") {
+    if (
+      action === "remove" &&
+      !window.confirm("Remove the saved key and disable Gemini, including the environment fallback?")
+    )
+      return;
     setTestingAi(true);
     setAiSavedMsg("");
     setAiTestError("");
     try {
       const activeModel = draftCustomModel.trim() || draftModel;
       const res = await fetch("/api/admin/ai-config", {
-        method: "POST",
+        method: action === "remove" ? "DELETE" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ testConnection: true, activeModel }),
+        body:
+          action === "remove"
+            ? undefined
+            : JSON.stringify({
+                testConnection: true,
+                activeModel,
+                apiKey: draftKey.trim() || undefined,
+                saveKey: action === "save",
+              }),
       });
       const d = (await res.json()) as {
         ok?: boolean;
+        apiKeyConfigured: boolean;
+        keyStatus: string;
         model?: string;
         error?: string;
         config?: AiModelConfig;
@@ -157,7 +203,21 @@ export default function AdminDashboardPage() {
       if (d.config) setAiConfig(d.config);
       if (typeof d.creditsLeftUsd === "number") setCreditsLeftUsd(d.creditsLeftUsd);
       if (d.ok) {
-        setAiSavedMsg(`Model verified: ${d.model || activeModel} responded OK.`);
+        setKeyStatus(d.keyStatus);
+        setApiKeyConfigured(d.apiKeyConfigured);
+        if (action !== "test") {
+          setDraftKey("");
+          await loadAdminData();
+        }
+        setAiSavedMsg(
+          action === "remove"
+            ? "Key removed. Gemini is disabled."
+            : action === "save"
+              ? "Key verified and saved."
+              : draftKey.trim()
+                ? "Key accepted. Save to use it for scans."
+                : "Saved connection verified.",
+        );
       } else {
         setAiTestError(d.error || "Model test failed.");
       }
@@ -171,11 +231,12 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     fetch("/api/admin/auth")
       .then((r) => r.json())
-      .then((d: { authenticated: boolean; usingDefaultAdminCode: boolean }) => {
+      .then((d: { authenticated: boolean }) => {
         setAuthenticated(d.authenticated);
-        setUsingDefaultAdminCode(d.usingDefaultAdminCode);
+
         if (d.authenticated) loadAdminData();
       })
+      .catch(() => setAuthError("Could not check your session. Please sign in again."))
       .finally(() => setChecked(true));
   }, []);
 
@@ -191,7 +252,7 @@ export default function AdminDashboardPage() {
       });
       const data = (await res.json()) as { authenticated?: boolean; error?: string };
       if (!res.ok || !data.authenticated) {
-        setAuthError(data.error || "Invalid DEV-XXXX admin code.");
+        setAuthError(data.error || "Invalid admin code.");
         return;
       }
       setAuthenticated(true);
@@ -205,7 +266,13 @@ export default function AdminDashboardPage() {
   }
 
   async function handleLogout() {
-    await fetch("/api/admin/auth", { method: "DELETE" });
+    try {
+      if (!(await fetch("/api/admin/auth", { method: "DELETE" })).ok) throw Error();
+    } catch {
+      setAdminError("Sign out failed. Please retry before leaving this device.");
+      return;
+    }
+    setDraftKey("");
     setAuthenticated(false);
     setInvites([]);
     setLeads([]);
@@ -232,19 +299,26 @@ export default function AdminDashboardPage() {
         setLatestCreated(invite);
         setLabel("");
         await loadAdminData();
-      }
+      } else setAdminError("Could not create the invite. Check the label and try again.");
+    } catch {
+      setAdminError("Could not create the invite. Check your connection.");
     } finally {
       setCreating(false);
     }
   }
 
   async function toggleRevoke(inv: InviteCode) {
-    const res = await fetch("/api/admin/invites", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: inv.id, revoked: !inv.revoked }),
-    });
-    if (res.ok) await loadAdminData();
+    try {
+      const res = await fetch("/api/admin/invites", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: inv.id, revoked: !inv.revoked }),
+      });
+      if (!res.ok) throw Error();
+      await loadAdminData();
+    } catch {
+      setAdminError("Could not update access. Reload and try again.");
+    }
   }
 
   async function copyCode(id: string, code: string) {
@@ -266,7 +340,9 @@ export default function AdminDashboardPage() {
       const res = await fetch(`/api/admin/reports?id=${encodeURIComponent(id)}`, { method: "DELETE" });
       if (res.ok) {
         setReports((prev) => prev.filter((r) => r.id !== id));
-      }
+      } else throw Error();
+    } catch {
+      setAdminError("Could not delete this report. Reload and retry.");
     } finally {
       setDeletingId(null);
     }
@@ -276,7 +352,7 @@ export default function AdminDashboardPage() {
     if (reports.length === 0) return;
     if (
       !window.confirm(
-        `Delete ALL ${reports.length} stored report(s)? This permanently clears all search history and cannot be undone.`
+        `Delete ALL ${reports.length} stored report(s)? This permanently clears all search history and cannot be undone.`,
       )
     ) {
       return;
@@ -287,7 +363,9 @@ export default function AdminDashboardPage() {
       if (res.ok) {
         setReports([]);
         setSelectedCodeFilter("ALL");
-      }
+      } else throw Error();
+    } catch {
+      setAdminError("Could not clear the reports. Reload and retry.");
     } finally {
       setClearingAll(false);
     }
@@ -295,10 +373,10 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="min-h-screen bg-[#F5F4F0] pb-16 text-[#181C1B]">
-      <header className="border-b border-[#DCD9CF] bg-[#F5F4F0]/90 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+      <header className="apple-chrome sticky top-0 z-30">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#DCD9CF] bg-white">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#181C1B]/10 bg-white/90 shadow-xs">
               <MarvozMark className="h-7 w-7" />
             </div>
             <div>
@@ -311,7 +389,7 @@ export default function AdminDashboardPage() {
           <div className="flex items-center gap-2.5">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCD9CF] bg-white px-3 py-1.5 text-xs font-medium text-[#181C1B] hover:border-[#6E9B87]"
+              className="apple-press inline-flex items-center gap-1.5 rounded-full border border-[#181C1B]/10 bg-white/90 px-3.5 py-1.5 text-xs font-medium text-[#181C1B] hover:border-[#6E9B87]"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Client Portal
@@ -320,7 +398,7 @@ export default function AdminDashboardPage() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCD9CF] bg-white px-3 py-1.5 text-xs font-medium text-[#555E5B] hover:border-[#6E9B87] hover:text-[#181C1B]"
+                className="apple-press inline-flex items-center gap-1.5 rounded-full border border-[#181C1B]/10 bg-white/90 px-3.5 py-1.5 text-xs font-medium text-[#555E5B] hover:border-[#6E9B87] hover:text-[#181C1B]"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 Sign Out
@@ -332,34 +410,37 @@ export default function AdminDashboardPage() {
 
       <main className="mx-auto max-w-6xl px-6 pt-10">
         {!checked ? (
-          <div className="mx-auto max-w-md rounded-2xl border border-[#DCD9CF] bg-white p-8 text-center text-sm text-[#555E5B]">
+          <div className="apple-card mx-auto max-w-md rounded-[20px] p-8 text-center text-sm text-[#555E5B]">
             Checking admin session...
           </div>
         ) : !authenticated ? (
-          <div className="mx-auto mt-10 max-w-md rounded-2xl border border-[#DCD9CF] bg-white p-8">
+          <div className="apple-card mx-auto mt-10 max-w-md rounded-[22px] p-8">
             <div className="mb-5 flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#DCD9CF] bg-[#F5F4F0]">
                 <MarvozMark className="h-7 w-7" />
               </div>
               <div>
                 <h1 className="text-base font-bold text-[#181C1B]">Admin Access Only</h1>
-                <p className="text-xs text-[#555E5B]">Enter your assigned DEV-XXXX admin code.</p>
+                <p className="text-xs text-[#555E5B]">Enter your assigned admin code.</p>
               </div>
             </div>
 
             <form onSubmit={handleLogin} className="space-y-4">
               <div>
-                <label htmlFor="admin-code" className="mb-1.5 block font-mono text-[11px] font-medium uppercase tracking-wider text-[#555E5B]">
-                  Admin Code (DEV-XXXX)
+                <label
+                  htmlFor="admin-code"
+                  className="mb-1.5 block font-mono text-[11px] font-medium uppercase tracking-wider text-[#555E5B]"
+                >
+                  Admin code
                 </label>
                 <input
                   id="admin-code"
                   type="password"
                   value={adminCode}
                   onChange={(e) => setAdminCode(e.target.value)}
-                  placeholder="DEV-XXXX"
+                  placeholder="private code"
                   required
-                  className="w-full rounded-xl border border-[#DCD9CF] bg-[#F5F4F0]/50 px-4 py-2.5 font-mono text-sm uppercase tracking-wider text-[#181C1B] placeholder:text-[#555E5B]/50 focus:border-[#143D32] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#143D32]/15"
+                  className="w-full rounded-xl border border-[#DCD9CF] bg-[#F5F4F0]/50 px-4 py-2.5 font-mono text-sm tracking-wider text-[#181C1B] placeholder:text-[#555E5B]/50 focus:border-[#143D32] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#143D32]/15"
                 />
               </div>
 
@@ -373,32 +454,36 @@ export default function AdminDashboardPage() {
               <button
                 type="submit"
                 disabled={authLoading}
-                className="w-full rounded-xl bg-[#143D32] px-4 py-2.5 text-sm font-semibold text-[#F5F4F0] hover:bg-[#0F2E26] disabled:opacity-60"
+                className="apple-press w-full rounded-full bg-[#143D32] px-4 py-3 text-sm font-semibold text-[#F5F4F0] hover:bg-[#0F2E26] disabled:opacity-60"
               >
                 {authLoading ? "Verifying..." : "Enter Admin Dashboard"}
               </button>
             </form>
-
-            {usingDefaultAdminCode && (
-              <p className="mt-4 rounded-lg border border-[#DCD9CF] bg-[#F5F4F0] px-3 py-2 text-center text-xs text-[#555E5B]">
-                Dev default admin code: <code className="font-semibold text-[#181C1B]">DEV-9482</code> (override via{" "}
-                <code>ADMIN_ACCESS_CODE</code>)
-              </p>
-            )}
           </div>
         ) : (
           <div className="space-y-8">
+            {adminError && (
+              <div
+                className="sticky top-20 z-20 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                role="alert"
+              >
+                {adminError}{" "}
+                <button className="underline" onClick={() => void loadAdminData()}>
+                  Reload dashboard
+                </button>
+              </div>
+            )}
             {/* Privacy Banner */}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#6E9B87]/35 bg-[#143D32]/5 px-5 py-3.5 text-xs text-[#143D32]">
               <div className="flex items-center gap-2.5">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-[#143D32]" />
                 <span>
-                  <strong>Strict Client Isolation Active:</strong> Users authenticated with invite codes can only see
-                  audits run in their own private browser session—never what anyone else searched.
+                  <strong>Strict Client Isolation Active:</strong> Users authenticated with invite codes can only
+                  see audits in their assigned workspace. Issue a separate code for each client.
                 </span>
               </div>
               <div className="flex items-center gap-4 font-mono text-[11px] font-semibold">
-                <span>{invites.filter((i) => !i.revoked).length} active codes</span>
+                <span>{invites.filter((i) => getInviteStatus(i).label === "Active").length} active codes</span>
                 <span>{reports.length} total audits</span>
                 <span>{leads.length} meeting requests</span>
               </div>
@@ -406,7 +491,7 @@ export default function AdminDashboardPage() {
 
             {/* Configurable AI Model & Credits Left */}
             {aiConfig && (
-              <section className="rounded-2xl border border-[#DCD9CF] bg-white p-6">
+              <section className="apple-card rounded-[22px] p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#DCD9CF] pb-4">
                   <div className="flex items-center gap-2.5">
                     <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#143D32]/10 text-[#143D32]">
@@ -415,8 +500,8 @@ export default function AdminDashboardPage() {
                     <div>
                       <h2 className="text-base font-bold text-[#181C1B]">AI Model &amp; Credits Tracker</h2>
                       <p className="text-xs text-[#555E5B]">
-                        Active: <code className="font-semibold text-[#181C1B]">{aiConfig.activeModel}</code> · Fallback:{" "}
-                        <code className="text-slate-700">{aiConfig.fallbackModel}</code>
+                        Active: <code className="font-semibold text-[#181C1B]">{aiConfig.activeModel}</code> ·
+                        Fallback: <code className="text-slate-700">{aiConfig.fallbackModel}</code>
                       </p>
                     </div>
                   </div>
@@ -454,13 +539,97 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
 
+                <div className="mt-5 rounded-2xl border border-[#DCD9CF] bg-[#F5F4F0] p-4">
+                  <label htmlFor="api-secret" className="flex items-center gap-2 text-sm font-semibold">
+                    <KeyRound size={16} />
+                    Gemini API key
+                  </label>
+                  <p className="mt-1 text-xs text-[#555E5B]">
+                    {keyStatus === "encrypted"
+                      ? "Encrypted key saved."
+                      : keyStatus === "environment"
+                        ? "Using the server environment key."
+                        : keyStatus === "unreadable"
+                          ? "Cannot decrypt saved key. Check MARVOZ_SECRET."
+                          : keyStatus === "invalid"
+                            ? "Environment key is invalid or retired. Replace it below."
+                            : "Gemini is disabled."}{" "}
+                    Testing uses the selected model and counts toward the budget. Removing disables the environment
+                    fallback.
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <input
+                      id="api-secret"
+                      type="password"
+                      autoComplete="new-password"
+                      spellCheck={false}
+                      value={draftKey}
+                      onChange={(e) => setDraftKey(e.target.value)}
+                      placeholder={apiKeyConfigured ? "Paste a replacement key" : "Paste your Gemini API key"}
+                      className="min-w-0 grow rounded-xl border border-[#DCD9CF] bg-white px-3 py-2 text-sm"
+                    />
+                    <button
+                      type="button"
+                      className="gtm-btn"
+                      disabled={savingAi || testingAi || (!apiKeyConfigured && !draftKey.trim())}
+                      onClick={() => handleTestAiModel()}
+                    >
+                      Test key
+                    </button>
+                    <button
+                      type="button"
+                      className="gtm-btn primary"
+                      disabled={savingAi || testingAi || !draftKey.trim()}
+                      onClick={() => handleTestAiModel("save")}
+                    >
+                      {testingAi ? "Working…" : apiKeyConfigured ? "Verify & replace" : "Verify & save"}
+                    </button>
+                    <button
+                      type="button"
+                      className="gtm-btn text-red-700"
+                      disabled={savingAi || testingAi || ["missing", "disabled"].includes(keyStatus)}
+                      onClick={() => handleTestAiModel("remove")}
+                    >
+                      Remove key
+                    </button>
+                  </div>
+                  {aiTestError && (
+                    <p role="alert" className="mt-2 text-xs text-red-700">
+                      {aiTestError}
+                    </p>
+                  )}
+                  {aiSavedMsg && (
+                    <p role="status" className="mt-2 text-xs text-emerald-700">
+                      {aiSavedMsg}
+                    </p>
+                  )}
+                </div>
+                <h3 className="mt-5 text-sm font-semibold">Social discovery, web search and crawling</h3>
+                <p className="mt-1 text-xs text-[#555E5B]">
+                  SerpApi searches Google for missing social profiles, up to six searches per company including
+                  competitors. Exa handles general web search. Firecrawl extracts up to four pages per company.
+                  Provider credits are separate from the Gemini budget.
+                </p>
+                {(["serpapi", "exa", "firecrawl"] as const).map((provider) => (
+                  <SearchKeyField
+                    key={provider}
+                    provider={provider}
+                    status={searchKeys[provider]}
+                    onStatus={(status) => setSearchKeys((prev) => ({ ...prev, [provider]: status }))}
+                  />
+                ))}
+                {creditsLeftUsd <= aiConfig.creditBudgetUsd * 0.15 && (
+                  <p className="mt-3 text-xs font-semibold text-amber-800">
+                    Low AI budget. Requests exceeding the remaining estimate fall back to local analysis.
+                  </p>
+                )}
                 {/* Credits Left Summary */}
                 <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
                   <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 md:col-span-2">
                     <div className="flex items-center justify-between text-xs">
                       <span className="inline-flex items-center gap-1.5 font-semibold text-slate-700">
                         <Wallet className="h-4 w-4 text-blue-600" />
-                        Estimated Credits Left
+                        Estimated budget left
                       </span>
                       <span className="font-mono font-bold text-slate-900">
                         ${creditsLeftUsd.toFixed(4)} / ${aiConfig.creditBudgetUsd.toFixed(2)}
@@ -483,7 +652,8 @@ export default function AdminDashboardPage() {
                       />
                     </div>
                     <p className="mt-2 text-[11px] text-slate-500">
-                      Spent ~${aiConfig.estimatedSpentUsd.toFixed(4)} across {aiConfig.totalAiCalls} AI scan(s). Tracked from live Gemini token usage because the Gemini API does not expose a live billing balance endpoint.
+                      Spent ~${aiConfig.estimatedSpentUsd.toFixed(4)} across {aiConfig.totalAiCalls} AI calls.
+                      Local estimate using token counts and a search allowance. Actual provider charges can differ.
                     </p>
                   </div>
 
@@ -513,7 +683,10 @@ export default function AdminDashboardPage() {
                 {/* Model & Budget Controls */}
                 <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-4">
                   <div className="sm:col-span-2">
-                    <label htmlFor="ai-model-select" className="mb-1 block text-[11px] font-semibold text-slate-600">
+                    <label
+                      htmlFor="ai-model-select"
+                      className="mb-1 block text-[11px] font-semibold text-slate-600"
+                    >
                       Active Gemini Model (live from key + presets)
                     </label>
                     <select
@@ -536,8 +709,11 @@ export default function AdminDashboardPage() {
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="ai-fallback-select" className="mb-1 block text-[11px] font-semibold text-slate-600">
-                      Fallback Model (if 404)
+                    <label
+                      htmlFor="ai-fallback-select"
+                      className="mb-1 block text-[11px] font-semibold text-slate-600"
+                    >
+                      Fallback Model
                     </label>
                     <select
                       id="ai-fallback-select"
@@ -555,14 +731,17 @@ export default function AdminDashboardPage() {
                     </select>
                   </div>
                   <div>
-                    <label htmlFor="ai-budget-input" className="mb-1 block text-[11px] font-semibold text-slate-600">
-                      Prepaid Credit Budget ($)
+                    <label
+                      htmlFor="ai-budget-input"
+                      className="mb-1 block text-[11px] font-semibold text-slate-600"
+                    >
+                      Local spending limit ($)
                     </label>
                     <input
                       id="ai-budget-input"
                       type="number"
                       min="0"
-                      step="1"
+                      step="0.01"
                       value={draftBudget}
                       onChange={(e) => setDraftBudget(e.target.value)}
                       className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
@@ -582,7 +761,10 @@ export default function AdminDashboardPage() {
                     <button
                       type="button"
                       disabled={savingAi || testingAi}
-                      onClick={() => handleSaveAiConfig(true)}
+                      onClick={() => {
+                        if (window.confirm("Reset local AI usage and spending totals?"))
+                          void handleSaveAiConfig(true);
+                      }}
                       className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
@@ -590,12 +772,12 @@ export default function AdminDashboardPage() {
                     </button>
                     <button
                       type="button"
-                      disabled={testingAi || savingAi || !apiKeyConfigured}
-                      onClick={handleTestAiModel}
+                      disabled={testingAi || savingAi || (!apiKeyConfigured && !draftKey.trim())}
+                      onClick={() => handleTestAiModel()}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 disabled:opacity-60"
                     >
                       <Cpu className="h-3.5 w-3.5" />
-                      {testingAi ? "Testing..." : "Test Model"}
+                      {testingAi ? "Testing..." : "Test key & model"}
                     </button>
                     <button
                       type="button"
@@ -608,12 +790,6 @@ export default function AdminDashboardPage() {
                     </button>
                   </div>
                 </div>
-                {aiSavedMsg && (
-                  <p className="mt-2 text-xs font-medium text-emerald-700">{aiSavedMsg}</p>
-                )}
-                {aiTestError && (
-                  <p className="mt-2 text-xs font-medium text-red-700">{aiTestError}</p>
-                )}
               </section>
             )}
 
@@ -637,9 +813,9 @@ export default function AdminDashboardPage() {
                   onChange={(e) => setMaxUses(e.target.value)}
                   className="rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
                 >
-                  <option value="1">1 use (single client)</option>
-                  <option value="5">5 uses</option>
-                  <option value="25">25 uses</option>
+                  <option value="1">1 sign-in</option>
+                  <option value="5">5 sign-ins</option>
+                  <option value="25">25 sign-ins</option>
                   <option value="unlimited">Unlimited uses</option>
                 </select>
                 <select
@@ -675,7 +851,11 @@ export default function AdminDashboardPage() {
                     onClick={() => copyCode(latestCreated.id, latestCreated.code)}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
                   >
-                    {copiedId === latestCreated.id ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedId === latestCreated.id ? (
+                      <Check className="h-3.5 w-3.5" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
                     {copiedId === latestCreated.id ? "Copied" : "Copy Code"}
                   </button>
                 </div>
@@ -721,15 +901,15 @@ export default function AdminDashboardPage() {
                             </td>
                             <td className="px-6 py-3.5">
                               {(() => {
-                                const count = reports.filter(
-                                  (r) => (r.inviteCode || "").toUpperCase() === inv.code.toUpperCase()
-                                ).length;
+                                const count = reportsByCode.get(inv.code.toUpperCase())?.length || 0;
                                 return (
                                   <button
                                     type="button"
                                     onClick={() => {
                                       setSelectedCodeFilter(inv.code);
-                                      document.getElementById("admin-search-history")?.scrollIntoView({ behavior: "smooth" });
+                                      document
+                                        .getElementById("admin-search-history")
+                                        ?.scrollIntoView({ behavior: "smooth" });
                                     }}
                                     className="font-semibold text-blue-600 hover:underline"
                                   >
@@ -742,7 +922,9 @@ export default function AdminDashboardPage() {
                               {inv.expiresAt ? new Date(inv.expiresAt).toLocaleDateString() : "Never"}
                             </td>
                             <td className="px-6 py-3.5">
-                              <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${status.className}`}>
+                              <span
+                                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${status.className}`}
+                              >
                                 {status.label}
                               </span>
                             </td>
@@ -753,7 +935,11 @@ export default function AdminDashboardPage() {
                                   onClick={() => copyCode(inv.id, inv.code)}
                                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
                                 >
-                                  {copiedId === inv.id ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                                  {copiedId === inv.id ? (
+                                    <Check className="h-3 w-3 text-emerald-600" />
+                                  ) : (
+                                    <Copy className="h-3 w-3" />
+                                  )}
                                   {copiedId === inv.id ? "Copied" : "Copy"}
                                 </button>
                                 <button
@@ -794,15 +980,7 @@ export default function AdminDashboardPage() {
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="text-xs text-slate-500">
-                      Showing{" "}
-                      {
-                        reports.filter(
-                          (r) =>
-                            selectedCodeFilter === "ALL" ||
-                            (r.inviteCode || "LEGACY_UNKNOWN").toUpperCase() === selectedCodeFilter.toUpperCase()
-                        ).length
-                      }{" "}
-                      of {reports.length} audits
+                      Showing {visibleReports.length} of {reports.length} audits
                     </span>
                     <button
                       type="button"
@@ -829,16 +1007,9 @@ export default function AdminDashboardPage() {
                   >
                     All Codes ({reports.length})
                   </button>
-                  {Array.from(
-                    new Set([
-                      ...invites.map((i) => i.code),
-                      ...reports.map((r) => r.inviteCode || "LEGACY_UNKNOWN"),
-                    ])
-                  ).map((code) => {
-                    const invMatch = invites.find((i) => i.code === code);
-                    const count = reports.filter(
-                      (r) => (r.inviteCode || "LEGACY_UNKNOWN").toUpperCase() === code.toUpperCase()
-                    ).length;
+                  {Array.from(new Set([...invites.map((i) => i.code), ...reportsByCode.keys()])).map((code) => {
+                    const invMatch = inviteLookup.get(code);
+                    const count = reportsByCode.get(code.toUpperCase())?.length || 0;
                     return (
                       <button
                         key={code}
@@ -858,9 +1029,9 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
 
-              {reports.length === 0 ? (
+              {visibleReports.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-500">
-                  No searches recorded yet.
+                  No reports match the selected workspace.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -876,55 +1047,47 @@ export default function AdminDashboardPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {reports
-                        .filter(
-                          (r) =>
-                            selectedCodeFilter === "ALL" ||
-                            (r.inviteCode || "LEGACY_UNKNOWN").toUpperCase() === selectedCodeFilter.toUpperCase()
-                        )
-                        .map((r) => (
-                          <tr key={r.id} className="hover:bg-slate-50/70">
-                            <td className="px-6 py-3.5">
-                              <div className="font-semibold text-slate-900">{r.companyName}</div>
-                              <div className="text-[11px] text-slate-500">{r.domain}</div>
-                            </td>
-                            <td className="px-6 py-3.5 text-slate-600">{r.industry || "B2B"}</td>
-                            <td className="px-6 py-3.5 font-mono text-[11px] font-semibold text-slate-700">
-                              {r.inviteCode || "LEGACY_UNKNOWN"}
-                            </td>
-                            <td className="px-6 py-3.5">
-                              <span
-                                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getGradeBadgeClass(r.grade)}`}
+                      {visibleReports.map((r) => (
+                        <tr key={r.id} className="hover:bg-slate-50/70">
+                          <td className="px-6 py-3.5">
+                            <div className="font-semibold text-slate-900">{r.companyName}</div>
+                            <div className="text-[11px] text-slate-500">{r.domain}</div>
+                          </td>
+                          <td className="px-6 py-3.5 text-slate-600">{r.industry || "B2B"}</td>
+                          <td className="px-6 py-3.5 font-mono text-[11px] font-semibold text-slate-700">
+                            {r.inviteCode || "LEGACY_UNKNOWN"}
+                          </td>
+                          <td className="px-6 py-3.5">
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getGradeBadgeClass(r.grade)}`}
+                            >
+                              {r.overallScore}/100 ({r.grade})
+                            </span>
+                          </td>
+                          <td className="px-6 py-3.5 text-slate-500">{new Date(r.createdAt).toLocaleString()}</td>
+                          <td className="px-6 py-3.5 text-right">
+                            <div className="inline-flex items-center gap-2">
+                              <Link
+                                href={`/report/${r.id}`}
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-800"
                               >
-                                {r.overallScore}/100 ({r.grade})
-                              </span>
-                            </td>
-                            <td className="px-6 py-3.5 text-slate-500">
-                              {new Date(r.createdAt).toLocaleString()}
-                            </td>
-                            <td className="px-6 py-3.5 text-right">
-                              <div className="inline-flex items-center gap-2">
-                                <Link
-                                  href={`/report/${r.id}`}
-                                  className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-800"
-                                >
-                                  Open Unredacted
-                                  <ArrowRight className="h-3.5 w-3.5" />
-                                </Link>
-                                <button
-                                  type="button"
-                                  disabled={deletingId === r.id}
-                                  onClick={() => handleDeleteReport(r.id, r.companyName)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-                                  aria-label={`Delete report for ${r.companyName}`}
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                  {deletingId === r.id ? "..." : "Clear"}
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
+                                Open Unredacted
+                                <ArrowRight className="h-3.5 w-3.5" />
+                              </Link>
+                              <button
+                                type="button"
+                                disabled={deletingId === r.id}
+                                onClick={() => handleDeleteReport(r.id, r.companyName)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                                aria-label={`Delete report for ${r.companyName}`}
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                {deletingId === r.id ? "..." : "Clear"}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
@@ -941,9 +1104,7 @@ export default function AdminDashboardPage() {
                 <span className="text-xs text-slate-500">{leads.length} captured</span>
               </div>
               {leads.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-500">
-                  No meeting requests submitted yet.
-                </div>
+                <div className="p-8 text-center text-xs text-slate-500">No meeting requests submitted yet.</div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
@@ -966,9 +1127,7 @@ export default function AdminDashboardPage() {
                               {l.companyName} ({l.domain})
                             </span>
                           </td>
-                          <td className="px-6 py-3.5 text-slate-500">
-                            {new Date(l.createdAt).toLocaleString()}
-                          </td>
+                          <td className="px-6 py-3.5 text-slate-500">{new Date(l.createdAt).toLocaleString()}</td>
                         </tr>
                       ))}
                     </tbody>

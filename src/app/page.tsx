@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { runScan, loadJob } from "@/lib/scanClient";
+import { useEffect, useState, useRef } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -24,22 +26,24 @@ import type { ProgressEvent, ProgressStepId, ReportSummary } from "@/lib/types";
 
 const STEP_LABELS: Record<Exclude<ProgressStepId, "complete" | "error">, string> = {
   resolving: "Resolve Company / Domain",
-  b2b_check: "Strict B2B & SSRF Gate",
+  b2b_check: "Public Website Check",
   analyzing_info: "Website Info, Positioning & Funnel",
   analyzing_security: "Security Headers, TLS & Email Trust",
-  analyzing_footprint: "Digital Footprint, MarTech & AI-Search",
+  analyzing_footprint: "Digital Footprint & MarTech",
   analyzing_social: "Official Social Footprint",
   analyzing_age: "Digital Age (RDAP + Wayback)",
   analyzing_web_research: "AI Web Search (News, LinkedIn & Mentions)",
   analyzing_competitors: "Head-to-Head Competitor Benchmark",
+  visual: "Desktop conversion audit",
   ai_scoring: "Industry Classification, ICP & Diagnostic Score",
 };
 
 export default function HomePage() {
   const router = useRouter();
+  const scanController = useRef<AbortController | null>(null);
+  useEffect(() => () => scanController.current?.abort(), []);
   const [authChecked, setAuthChecked] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
-  const [usingDefaultCode, setUsingDefaultCode] = useState(false);
   const [aiMode, setAiMode] = useState<"gemini" | "deterministic">("deterministic");
   const [accessCode, setAccessCode] = useState("");
   const [authError, setAuthError] = useState("");
@@ -50,32 +54,42 @@ export default function HomePage() {
   const [competitor1, setCompetitor1] = useState("");
   const [competitor2, setCompetitor2] = useState("");
 
+  const [vision, setVision] = useState(false);
+  const [visual, setVisual] = useState(true);
+  const [discover, setDiscover] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState("");
   const [progress, setProgress] = useState<Partial<Record<ProgressStepId, ProgressEvent>>>({});
   const [recentReports, setRecentReports] = useState<ReportSummary[]>([]);
 
-  async function loadReports() {
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  async function loadReports(offset = 0) {
+    setLoadingHistory(true);
     try {
-      const res = await fetch("/api/reports");
+      const res = await fetch("/api/reports?offset=" + offset);
       if (res.ok) {
-        const data = (await res.json()) as { reports: ReportSummary[] };
-        setRecentReports(data.reports || []);
+        const data = (await res.json()) as { reports: ReportSummary[]; hasMore: boolean };
+        setRecentReports((old) => (offset ? [...old, ...data.reports] : data.reports));
+        setHasMore(data.hasMore);
       }
     } catch {
-      // ignore
+      setScanError("Unable to load audit history.");
+    } finally {
+      setLoadingHistory(false);
     }
   }
 
   useEffect(() => {
     fetch("/api/auth")
       .then((r) => r.json())
-      .then((d: { authenticated: boolean; usingDefaultCode: boolean; aiMode: "gemini" | "deterministic" }) => {
+      .then((d: { authenticated: boolean; aiMode: "gemini" | "deterministic" }) => {
         setAuthenticated(d.authenticated);
-        setUsingDefaultCode(d.usingDefaultCode);
+
         setAiMode(d.aiMode);
         if (d.authenticated) loadReports();
       })
+      .catch(() => setAuthError("Unable to check session. Retry signing in."))
       .finally(() => setAuthChecked(true));
   }, []);
 
@@ -105,7 +119,14 @@ export default function HomePage() {
   }
 
   async function handleLock() {
-    await fetch("/api/auth", { method: "DELETE" });
+    scanController.current?.abort();
+    await Promise.all(["/api/auth", "/api/admin/auth"].map((url) => fetch(url, { method: "DELETE" })));
+    setQuery("");
+    setCompetitor1("");
+    setCompetitor2("");
+    setProgress({});
+    setScanError("");
+    setScanning(false);
     setAuthenticated(false);
     setRecentReports([]);
   }
@@ -115,71 +136,61 @@ export default function HomePage() {
     const trimmed = query.trim();
     if (!trimmed || scanning) return;
 
+    scanController.current = new AbortController();
     setScanError("");
     setProgress({});
     setScanning(true);
 
-    const competitors = [competitor1, competitor2].map((c) => c.trim()).filter(Boolean);
-
     try {
-      const res = await fetch("/api/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: trimmed, competitors }),
-      });
-
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        setScanError(errData.error || `Request failed (${res.status})`);
-        setScanning(false);
-        return;
-      }
-
-      if (!res.body) {
-        setScanError("Streaming response unavailable.");
-        setScanning(false);
-        return;
-      }
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          const clean = line.trim();
-          if (!clean) continue;
-          try {
-            const ev = JSON.parse(clean) as ProgressEvent;
-            setProgress((prev) => ({ ...prev, [ev.step]: ev }));
-            if (ev.step === "error") {
-              setScanError(ev.error || ev.message);
-            }
-            if (ev.step === "complete" && ev.reportId) {
-              router.push(`/report/${ev.reportId}`);
-              return;
-            }
-          } catch {
-            // skip malformed chunk
-          }
-        }
-      }
-    } catch (err) {
-      setScanError(err instanceof Error ? err.message : "Network error during scan.");
+      const id = await runScan(
+        {
+          query: trimmed,
+          competitors: showCompetitors ? [competitor1, competitor2].map((t) => t.trim()).filter(Boolean) : [],
+          visual,
+          vision: visual && vision,
+          discover,
+        },
+        setProgress,
+        scanController.current.signal,
+      );
+      router.push("/report/" + id);
+    } catch (e) {
+      if (!scanController.current?.signal.aborted)
+        setScanError(e instanceof Error ? e.message : "Unable to scan. Please retry.");
     } finally {
       setScanning(false);
     }
   }
 
+  useEffect(() => {
+    if (!authenticated) return;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    loadJob(undefined, signal)
+      .then(async (job) => {
+        if (!job || !["queued", "running"].includes(job.state) || signal.aborted) return;
+        setScanning(true);
+        try {
+          const id = await runScan(job.id, setProgress, signal);
+          if (!signal.aborted) router.push("/report/" + id);
+        } finally {
+          if (!signal.aborted) setScanning(false);
+        }
+      })
+      .catch((e) => {
+        if (!signal.aborted) setScanError(e.message);
+      });
+    return () => controller.abort();
+  }, [authenticated, router]);
+
   const orderedSteps = Object.keys(STEP_LABELS).filter((step) => {
+    if (step === "visual") return visual || !!progress.visual;
     if (step === "analyzing_competitors") {
-      return Boolean(progress.analyzing_competitors || competitor1.trim() || competitor2.trim());
+      return Boolean(
+        progress.analyzing_competitors ||
+        discover ||
+        (showCompetitors && (competitor1.trim() || competitor2.trim())),
+      );
     }
     return true;
   }) as Array<Exclude<ProgressStepId, "complete" | "error">>;
@@ -187,36 +198,37 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-[#F5F4F0] text-[#181C1B]">
       {/* Header */}
-      <header className="border-b border-[#DCD9CF] bg-[#F5F4F0]/90 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
+      <header className="apple-chrome sticky top-0 z-30">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#DCD9CF] bg-white">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#181C1B]/10 bg-white/90 shadow-xs">
               <MarvozMark className="h-7 w-7" />
             </div>
             <div className="h-5 w-px bg-[#DCD9CF]" aria-hidden="true" />
-            <div className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-[#6E9B87]">
+            <div className="hidden sm:block font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-[#6E9B87]">
               {BRAND.TAGLINE}
             </div>
           </div>
 
           <div className="flex items-center gap-2.5">
-            <span className="hidden items-center gap-1.5 rounded-full border border-[#6E9B87]/40 bg-[#6E9B87]/10 px-3 py-1 font-mono text-[11px] font-medium uppercase tracking-wider text-[#143D32] sm:inline-flex">
+            <span className="hidden items-center gap-1.5 rounded-full border border-[#6E9B87]/35 bg-[#6E9B87]/10 px-3 py-1 font-mono text-[11px] font-medium uppercase tracking-wider text-[#143D32] sm:inline-flex">
               <ShieldCheck className="h-3.5 w-3.5 text-[#143D32]" />
               Strictly B2B
             </span>
-            <span
-              className={`hidden items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-[11px] font-medium md:inline-flex ${
-                aiMode === "gemini"
-                  ? "border-[#143D32]/25 bg-[#143D32]/5 text-[#143D32]"
-                  : "border-[#DCD9CF] bg-white text-[#555E5B]"
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5 text-[#6E9B87]" />
-              {aiMode === "gemini" ? "Gemini AI" : "Evidence Engine"}
-            </span>
+            {aiMode === "gemini" ? (
+              <span className="gemini-badge hidden shrink-0 items-center gap-1.5 rounded-full py-[5px] pr-3 pl-2.5 text-[13px] leading-[18px] font-semibold tracking-tight text-[#263449] md:inline-flex">
+                <Image src="/gemini.svg" width={18} height={18} alt="" unoptimized />
+                Gemini AI
+              </span>
+            ) : (
+              <span className="hidden items-center gap-1.5 rounded-full border border-[#DCD9CF] bg-white/80 px-3 py-1 font-mono text-[11px] font-medium text-[#555E5B] md:inline-flex">
+                <Sparkles className="h-3.5 w-3.5 text-[#6E9B87]" />
+                Evidence Engine
+              </span>
+            )}
             <Link
               href="/admin"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCD9CF] bg-white px-3 py-1.5 text-xs font-medium text-[#181C1B] hover:border-[#6E9B87] hover:bg-[#ECEAE3]/60"
+              className="apple-press inline-flex items-center gap-1.5 rounded-full border border-[#181C1B]/10 bg-white/90 px-3.5 py-1.5 text-xs font-medium text-[#181C1B] hover:border-[#6E9B87] hover:bg-white"
             >
               <Lock className="h-3.5 w-3.5 text-[#555E5B]" />
               Admin
@@ -225,7 +237,7 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={handleLock}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#DCD9CF] bg-white px-3 py-1.5 text-xs font-medium text-[#181C1B] hover:border-[#6E9B87] hover:bg-[#ECEAE3]/60"
+                className="apple-press inline-flex items-center gap-1.5 rounded-full border border-[#181C1B]/10 bg-white/90 px-3.5 py-1.5 text-xs font-medium text-[#181C1B] hover:border-[#6E9B87] hover:bg-white"
               >
                 <LogOut className="h-3.5 w-3.5 text-[#555E5B]" />
                 Lock
@@ -235,15 +247,15 @@ export default function HomePage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-6 py-16">
+      <main className="mx-auto max-w-5xl px-6 py-16 sm:py-20">
         {/* Hero Headline */}
         <div className="mx-auto max-w-3xl text-center">
-          <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#DCD9CF] bg-white px-3.5 py-1 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#555E5B]">
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#181C1B]/10 bg-white/80 px-3.5 py-1 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#555E5B] shadow-xs">
             <Lock className="h-3 w-3 text-[#143D32]" />
             Private Client GTM Portal
           </div>
-          <h1 className="text-4xl font-bold tracking-tight text-[#181C1B] sm:text-5xl">
-            Honest B2B Digital Presence &amp; GTM Audit in 30 Seconds
+          <h1 className="text-[clamp(2.25rem,4.5vw,3.35rem)] font-bold tracking-[-0.028em] leading-[1.08] text-[#181C1B]">
+            Where does your B2B buyer journey break down?
           </h1>
           <MarvozDivider className="mx-auto my-5 max-w-[180px]" />
           <p className="mt-2 text-base leading-relaxed text-[#555E5B] sm:text-lg">
@@ -254,35 +266,40 @@ export default function HomePage() {
 
         {/* Auth Gate OR Search Bar */}
         {!authChecked ? (
-          <div className="mx-auto mt-10 max-w-md rounded-2xl border border-[#DCD9CF] bg-white p-8 text-center text-sm text-[#555E5B]">
+          <div className="apple-card mx-auto mt-10 max-w-md rounded-[20px] p-8 text-center text-sm text-[#555E5B]">
             Checking client session...
           </div>
         ) : !authenticated ? (
-          <div className="mx-auto mt-10 max-w-md rounded-2xl border border-[#DCD9CF] bg-white p-8">
+          <div className="apple-card mx-auto mt-10 max-w-md rounded-[22px] p-8">
             <div className="mb-5 flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#6E9B87]/30 bg-[#143D32]/5 text-[#143D32]">
                 <Lock className="h-5 w-5" />
               </div>
               <div>
                 <h2 className="text-base font-semibold text-[#181C1B]">Invite Code Required</h2>
-                <p className="text-xs text-[#555E5B]">Enter your private invite code (e.g. INV-XXXX-XXXX) to launch audits.</p>
+                <p className="text-xs text-[#555E5B]">
+                  Enter your private invite code (e.g. INV-XXXX-XXXX) to open your private workspace.
+                </p>
               </div>
             </div>
 
             <form onSubmit={handleUnlock} className="space-y-4">
               <div>
-                <label htmlFor="access-code" className="mb-1.5 block font-mono text-[11px] font-medium uppercase tracking-wider text-[#555E5B]">
+                <label
+                  htmlFor="access-code"
+                  className="mb-1.5 block font-mono text-[11px] font-medium uppercase tracking-wider text-[#555E5B]"
+                >
                   Invite Code
                 </label>
                 <input
                   id="access-code"
-                  type="text"
+                  type="password"
                   value={accessCode}
                   onChange={(e) => setAccessCode(e.target.value)}
                   placeholder="INV-XXXX-XXXX"
                   autoComplete="off"
                   required
-                  className="w-full rounded-xl border border-[#DCD9CF] bg-[#F5F4F0]/50 px-4 py-2.5 font-mono text-sm uppercase tracking-wider text-[#181C1B] placeholder:text-[#555E5B]/50 focus:border-[#143D32] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#143D32]/15"
+                  className="w-full rounded-xl border border-[#DCD9CF] bg-[#F5F4F0]/50 px-4 py-2.5 font-mono text-sm tracking-wider text-[#181C1B] placeholder:text-[#555E5B]/50 focus:border-[#143D32] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#143D32]/15"
                 />
               </div>
 
@@ -296,42 +313,32 @@ export default function HomePage() {
               <button
                 type="submit"
                 disabled={authLoading}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#143D32] px-4 py-2.5 text-sm font-semibold text-[#F5F4F0] hover:bg-[#0F2E26] disabled:opacity-60"
+                className="apple-press flex w-full items-center justify-center gap-2 rounded-full bg-[#143D32] px-4 py-3 text-sm font-semibold text-[#F5F4F0] hover:bg-[#0F2E26] disabled:opacity-60"
               >
                 {authLoading ? "Verifying..." : "Unlock Private Portal"}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
-
-            {usingDefaultCode && (
-              <p className="mt-4 rounded-lg border border-[#DCD9CF] bg-[#F5F4F0] px-3 py-2 text-center text-xs text-[#555E5B]">
-                Dev default passcode: <code className="font-semibold text-[#181C1B]">B2B-VIP-2026</code> (override via{" "}
-                <code>CLIENT_ACCESS_CODE</code>)
-              </p>
-            )}
           </div>
         ) : (
           <div className="mx-auto mt-10 max-w-3xl">
-            <form
-              onSubmit={handleScan}
-              className="rounded-2xl border border-[#DCD9CF] bg-white p-3"
-            >
+            <form onSubmit={handleScan} className="apple-card rounded-[22px] p-2.5">
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#6E9B87]" />
+                  <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#6E9B87]" />
                   <input
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Enter B2B company name or website (e.g. linear.app or Stripe)"
                     disabled={scanning}
-                    className="w-full rounded-xl border border-transparent bg-[#F5F4F0] py-3.5 pl-11 pr-4 text-sm text-[#181C1B] placeholder:text-[#555E5B]/60 focus:border-[#143D32] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#143D32]/15 disabled:opacity-60"
+                    className="w-full rounded-[16px] border border-transparent bg-[#F5F4F0] py-3.5 pl-12 pr-4 text-sm text-[#181C1B] placeholder:text-[#555E5B]/60 focus:border-[#143D32] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#143D32]/15 disabled:opacity-60"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={scanning || !query.trim()}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#143D32] px-6 py-3.5 text-sm font-semibold text-[#F5F4F0] hover:bg-[#0F2E26] disabled:opacity-60"
+                  className="apple-press inline-flex items-center justify-center gap-2 rounded-[16px] bg-[#143D32] px-6 py-3.5 text-sm font-semibold text-[#F5F4F0] hover:bg-[#0F2E26] disabled:opacity-60"
                 >
                   <Zap className="h-4 w-4 text-[#6E9B87]" />
                   {scanning ? "Analyzing..." : "Run Full B2B Analysis"}
@@ -344,12 +351,14 @@ export default function HomePage() {
                   onClick={() => setShowCompetitors((s) => !s)}
                   className="inline-flex items-center gap-1 text-xs font-medium text-[#555E5B] hover:text-[#143D32]"
                 >
-                  {showCompetitors ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                  {showCompetitors ? (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  )}
                   Compare Competitors (Optional, up to 2)
                 </button>
-                <span className="text-xs text-[#555E5B]/80">
-                  Rejects personal webmail, social-only links, and non-B2B portals.
-                </span>
+                <span className="text-xs text-[#555E5B]/80">Use official company domains.</span>
               </div>
 
               {showCompetitors && (
@@ -372,6 +381,56 @@ export default function HomePage() {
                   />
                 </div>
               )}
+              <fieldset
+                disabled={scanning}
+                className="mt-4 grid gap-2 border-t border-[#DCD9CF] px-1 pt-4 text-xs sm:grid-cols-2"
+              >
+                {[
+                  {
+                    label: "Desktop audit",
+                    text: "First-screen conversion check",
+                    value: visual,
+                    change: setVisual,
+                  },
+                  {
+                    label: "Find competitors",
+                    text: "Fill up to two benchmark slots",
+                    value: discover,
+                    change: setDiscover,
+                  },
+                ].map((option, i) => (
+                  <label
+                    key={option.label}
+                    className="flex cursor-pointer items-start gap-2 rounded-xl bg-[#F5F4F0] p-3 has-checked:bg-[#E4EFE8]"
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 accent-[#143D32]"
+                      checked={option.value}
+                      disabled={i > 0 && aiMode !== "gemini"}
+                      onChange={(e) => option.change(e.target.checked)}
+                    />
+                    <span>
+                      <strong>{option.label}</strong>
+                      <span className="mt-1 block text-[11px] text-[#555E5B]">
+                        {i > 0 && aiMode !== "gemini" ? "Requires a Gemini key" : option.text}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+              {aiMode === "gemini" && visual && (
+                <label className="mt-3 flex items-center gap-2 px-1 text-xs">
+                  <input
+                    className="accent-[#143D32]"
+                    disabled={scanning}
+                    type="checkbox"
+                    checked={vision}
+                    onChange={(e) => setVision(e.target.checked)}
+                  />{" "}
+                  Send the desktop screenshot to Gemini for a brief conversion analysis
+                </label>
+              )}
             </form>
 
             {scanError && (
@@ -383,10 +442,12 @@ export default function HomePage() {
 
             {/* Live Stepped Progress Console */}
             {(scanning || Object.keys(progress).length > 0) && (
-              <div className="mt-6 rounded-2xl border border-[#DCD9CF] bg-white p-6">
+              <div className="apple-card mt-6 rounded-[20px] p-6">
                 <div className="mb-4 flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-[#181C1B]">Live Analysis Pipeline</h2>
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-[#6E9B87]">Parallel execution</span>
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-[#6E9B87]">
+                    Runs in the background
+                  </span>
                 </div>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {orderedSteps.map((stepId) => {
@@ -445,10 +506,10 @@ export default function HomePage() {
                 {
                   eyebrow: "03 · Growth",
                   title: "Security, Footprint & Trust",
-                  desc: "Diagnostic scoring across TLS/DMARC, MarTech & AI-search (llms.txt), LinkedIn footprint, and domain maturity.",
+                  desc: "Diagnostic scoring across TLS/DMARC, MarTech, site indexing, LinkedIn footprint, and domain maturity.",
                 },
               ].map((item) => (
-                <div key={item.title} className="rounded-xl border border-[#DCD9CF] bg-white p-5">
+                <div key={item.title} className="apple-card rounded-[20px] p-5">
                   <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#6E9B87]">
                     {item.eyebrow}
                   </div>
@@ -462,10 +523,10 @@ export default function HomePage() {
             {recentReports.length > 0 && (
               <section className="mt-12">
                 <div className="mb-4 flex items-center justify-between">
-                  <h2 className="text-base font-semibold text-[#181C1B]">Your Recent Audits (Private to This Session)</h2>
-                  <span className="font-mono text-xs text-[#6E9B87]">{recentReports.length} saved</span>
+                  <h2 className="text-base font-semibold text-[#181C1B]">Your workspace audits</h2>
+                  <span className="font-mono text-xs text-[#6E9B87]">{recentReports.length} shown</span>
                 </div>
-                <div className="overflow-hidden rounded-2xl border border-[#DCD9CF] bg-white">
+                <div className="apple-card overflow-hidden rounded-[20px]">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
                       <thead className="border-b border-[#DCD9CF] bg-[#F5F4F0] font-mono text-[11px] font-semibold uppercase tracking-wider text-[#555E5B]">
@@ -490,7 +551,7 @@ export default function HomePage() {
                             <td className="px-5 py-3.5">
                               <div className="flex items-center gap-2">
                                 <span
-                                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getGradeBadgeClass(r.grade)}`}
+                                  className={`tabular-nums inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getGradeBadgeClass(r.grade)}`}
                                 >
                                   {r.overallScore}/100 ({r.grade})
                                 </span>
@@ -500,13 +561,13 @@ export default function HomePage() {
                             <td className="px-5 py-3.5 text-xs text-[#555E5B]">
                               {r.mode === "gemini" ? "Gemini AI" : "Evidence Engine"}
                             </td>
-                            <td className="px-5 py-3.5 font-mono text-xs text-[#555E5B]">
+                            <td className="tabular-nums px-5 py-3.5 font-mono text-xs text-[#555E5B]">
                               {new Date(r.createdAt).toLocaleDateString()}
                             </td>
                             <td className="px-5 py-3.5 text-right">
                               <Link
                                 href={`/report/${r.id}`}
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-[#143D32] hover:text-[#6E9B87]"
+                                className="apple-press inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-[#143D32] hover:bg-[#143D32]/5 hover:text-[#0F2E26]"
                               >
                                 View Report
                                 <ArrowRight className="h-3.5 w-3.5" />
@@ -518,6 +579,15 @@ export default function HomePage() {
                     </table>
                   </div>
                 </div>
+                {hasMore && (
+                  <button
+                    className="gtm-btn mt-3"
+                    disabled={loadingHistory}
+                    onClick={() => loadReports(recentReports.length)}
+                  >
+                    Show older audits
+                  </button>
+                )}
               </section>
             )}
           </div>

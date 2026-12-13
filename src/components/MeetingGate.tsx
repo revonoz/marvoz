@@ -49,7 +49,7 @@ export function MeetingGate({
   return (
     <section
       id="meeting-gate"
-      className="print-break-inside-avoid relative overflow-hidden rounded-2xl border border-[#DCD9CF] bg-white p-6 sm:p-8"
+      className="apple-card print-break-inside-avoid relative overflow-hidden rounded-[24px] p-6 sm:p-8"
     >
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -95,7 +95,7 @@ export function MeetingGate({
 
         {/* Animated Lead-Capture Overlay */}
         <div className="relative z-10 -mt-32 flex justify-center sm:-mt-40">
-          <div className="animate-gtm-fade-up w-full max-w-lg rounded-2xl border border-[#DCD9CF] bg-white/95 p-6 shadow-lg shadow-[#181C1B]/10 backdrop-blur-md sm:p-7">
+          <div className="apple-glass-sheet animate-gtm-fade-up w-full max-w-lg rounded-[22px] p-6 sm:p-7">
             {submittedEmail ? (
               <div className="text-center">
                 <div className="animate-gtm-check-pop mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#143D32]/10 text-[#143D32] ring-1 ring-[#6E9B87]/35">
@@ -178,7 +178,7 @@ export function MeetingGate({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="group flex w-full items-center justify-center gap-2 rounded-xl bg-[#143D32] px-4 py-3 text-sm font-semibold text-[#F5F4F0] transition hover:bg-[#0F2E26] disabled:opacity-60"
+                    className="apple-press group flex w-full items-center justify-center gap-2 rounded-full bg-[#143D32] px-4 py-3 text-sm font-semibold text-[#F5F4F0] hover:bg-[#0F2E26] disabled:opacity-60"
                   >
                     {submitting ? "Reserving Your Walkthrough..." : "Book Strategy Call to Unlock Fixes"}
                     <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />

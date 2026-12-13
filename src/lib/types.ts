@@ -1,15 +1,14 @@
 export type Grade = "A+" | "A" | "B+" | "B" | "C+" | "C" | "D" | "F";
 
-export type CategoryKey =
-  | "websiteInfo"
-  | "security"
-  | "digitalFootprint"
-  | "socialFootprint"
-  | "digitalAge";
+export type CategoryKey = "websiteInfo" | "security" | "digitalFootprint" | "socialFootprint" | "digitalAge";
 
 export interface AnalysisRequest {
   query: string;
   competitors?: string[];
+  discover?: boolean;
+  visual?: boolean;
+  vision?: boolean;
+  rescanOf?: string;
 }
 
 export interface ResolvedTarget {
@@ -31,6 +30,7 @@ export type ProgressStepId =
   | "analyzing_age"
   | "analyzing_web_research"
   | "analyzing_competitors"
+  | "visual"
   | "ai_scoring"
   | "complete"
   | "error";
@@ -57,6 +57,7 @@ export interface BrokenLinkSample {
 }
 
 export interface WebsiteInfoResult {
+  contentSource?: "direct" | "firecrawl";
   reachable: boolean;
   statusCode: number | null;
   finalUrl: string;
@@ -179,10 +180,12 @@ export interface DigitalFootprintResult {
 }
 
 export interface SocialProfile {
+  external?: boolean;
+  sourceUrl?: string;
   platform: "LinkedIn" | "X / Twitter" | "YouTube" | "GitHub" | "Instagram" | "Facebook";
   url: string;
   handle: string;
-  status: "verified" | "bot_protected" | "unreachable" | "missing";
+  status: "verified" | "discovered" | "bot_protected" | "unreachable" | "missing" | "unknown";
   statusCode: number | null;
   note: string;
 }
@@ -191,6 +194,9 @@ export interface SocialFootprintResult {
   profiles: SocialProfile[];
   detectedCount: number;
   hasLinkedIn: boolean;
+  linkedCount?: number;
+  linkedInOnSite?: boolean;
+  checkedAt?: string;
   handleConsistency: "consistent" | "mixed" | "insufficient_data";
   notes: string[];
 }
@@ -223,6 +229,7 @@ export interface WebResearchSource {
 }
 
 export interface WebResearchResult {
+  searchProvider?: "firecrawl" | "exa";
   available: boolean;
   reason?: string;
   modelUsed?: string;
@@ -386,6 +393,9 @@ export interface CompetitorSummary {
   grade: Grade;
   categoryScores: Record<CategoryKey, number>;
   highlights: string[];
+  discoverySource?: string;
+  ageUnverified?: boolean;
+  socialUnverified?: boolean;
   error?: string;
 }
 
@@ -408,6 +418,11 @@ export interface FullReport {
   };
   scoring: AiScoringResult;
   competitors: CompetitorSummary[];
+  evidence?: Evidence[]; // Admin-only score breakdown.
+  visual?: VisualAudit;
+  features?: Pick<AnalysisRequest, "discover" | "visual" | "vision">;
+  previousCategories?: Partial<Record<CategoryKey, number>>;
+  discoveryNote?: string;
 }
 
 export interface ReportSummary {
@@ -446,4 +461,29 @@ export interface GeminiModelOption {
   id: string;
   displayName: string;
   description: string;
+}
+
+export type Confidence = "Verified" | "Discovered" | "Inferred" | "Unknown";
+export interface Evidence {
+  id: string;
+  category: CategoryKey;
+  title: string;
+  status: Confidence;
+  details: string;
+  source: string;
+  observed: string;
+  impact: string;
+}
+export interface ViewAudit {
+  device: "desktop";
+  width: number;
+  height: number;
+  heading: string;
+  findings: string[];
+}
+export interface VisualAudit {
+  views: ViewAudit[];
+  note?: string;
+  vision?: { device: "desktop"; observation: string; impact: string }[];
+  visionNote?: string;
 }

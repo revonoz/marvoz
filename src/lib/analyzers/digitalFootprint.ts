@@ -1,3 +1,4 @@
+import { publicFetch } from "../publicWeb";
 import dns from "dns/promises";
 import * as cheerio from "cheerio";
 import type {
@@ -12,50 +13,29 @@ import { BROWSER_USER_AGENT } from "./websiteInfo";
 const AI_BOTS = ["GPTBot", "ClaudeBot", "PerplexityBot", "Google-Extended"];
 const SUBDOMAINS = ["docs", "blog", "status", "app", "trust"];
 
-function evaluateRobotsForBot(robotsText: string, bot: string): AiCrawlerStatus {
-  if (!robotsText) {
-    return { bot, allowed: true, rule: "No robots.txt (allowed by default)" };
-  }
-
-  const lines = robotsText.split(/\r?\n/).map((l) => l.trim());
-  let currentAgents: string[] = [];
-  let botRule: string | null = null;
-  let starRule: string | null = null;
-
-  for (const line of lines) {
-    if (!line || line.startsWith("#")) continue;
-    const [rawKey, ...rest] = line.split(":");
-    const key = rawKey.trim().toLowerCase();
-    const val = rest.join(":").trim();
-
+export function evaluateRobotsForBot(robotsText: string, bot: string): AiCrawlerStatus {
+  // Evaluate only the homepage. Consecutive user-agent lines belong to the same group.
+  const groups: { agents: string[]; rules: string[] }[] = [];
+  for (const raw of robotsText.split(/\r?\n/)) {
+    const [name, ...rest] = raw.split("#")[0].trim().split(":");
+    const key = name.trim().toLowerCase(),
+      value = rest.join(":").trim();
+    const last = groups.at(-1);
     if (key === "user-agent") {
-      if (currentAgents.length && (botRule === null || starRule === null)) {
-        // keep collecting rules for subsequent agent blocks
-      }
-      currentAgents = [val.toLowerCase()];
-    } else if (key === "disallow" || key === "allow") {
-      const rule = `${key}: ${val}`;
-      if (currentAgents.includes(bot.toLowerCase())) {
-        if (val === "/" || val === "") botRule = rule;
-      } else if (currentAgents.includes("*")) {
-        if (val === "/" && key === "disallow") starRule = rule;
-      }
-    }
+      if (!last || last.rules.length) groups.push({ agents: [value.toLowerCase()], rules: [] });
+      else last.agents.push(value.toLowerCase());
+    } else if (last && (key === "allow" || key === "disallow")) last.rules.push(key + ":" + value);
   }
-
-  if (botRule) {
-    const blocked = botRule.toLowerCase().startsWith("disallow: /") && botRule.trim() !== "disallow:";
-    return { bot, allowed: !blocked, rule: botRule };
-  }
-  if (starRule) {
-    return { bot, allowed: false, rule: `Wildcard (${starRule})` };
-  }
-  return { bot, allowed: true, rule: "Allowed" };
+  const exact = groups.filter((g) => g.agents.includes(bot.toLowerCase()));
+  const rules = (exact.length ? exact : groups.filter((g) => g.agents.includes("*"))).flatMap((g) => g.rules);
+  const applies = (name: string) => rules.some((r) => [name + ":/", name + ":/*", name + ":/$"].includes(r));
+  const blocked = applies("disallow") && !applies("allow");
+  return { bot, allowed: !blocked, rule: blocked ? "Homepage disallowed" : "No matching homepage restriction" };
 }
 
 async function fetchTextSafe(url: string, timeoutMs = 4500): Promise<{ ok: boolean; text: string }> {
   try {
-    const res = await fetch(url, {
+    const res = await publicFetch(url, {
       method: "GET",
       redirect: "follow",
       headers: { "User-Agent": BROWSER_USER_AGENT },
@@ -69,11 +49,7 @@ async function fetchTextSafe(url: string, timeoutMs = 4500): Promise<{ ok: boole
   }
 }
 
-export function parseContentVelocity(
-  sitemapXml: string,
-  rssXml: string,
-  nowMs = Date.now()
-): ContentVelocity {
+export function parseContentVelocity(sitemapXml: string, rssXml: string, nowMs = Date.now()): ContentVelocity {
   const maxFutureMs = nowMs + 86_400_000;
   const ninetyDaysMs = 90 * 86_400_000;
   const timestamps: number[] = [];
@@ -157,13 +133,15 @@ async function queryCrtShSubdomains(rootDomain: string): Promise<string[]> {
 export async function analyzeDigitalFootprint(
   target: ResolvedTarget,
   html = "",
-  headers?: Headers
+  headers?: Headers,
 ): Promise<DigitalFootprintResult> {
   const [robotsRes, sitemapRes, llmsRes, feedRes, ctSubdomains, subdomainRes] = await Promise.all([
     fetchTextSafe(`${target.url}/robots.txt`),
     fetchTextSafe(`${target.url}/sitemap.xml`),
     fetchTextSafe(`${target.url}/llms.txt`),
-    fetchTextSafe(`${target.url}/feed`, 3500).then((r) => (r.ok ? r : fetchTextSafe(`${target.url}/rss.xml`, 3500))),
+    fetchTextSafe(`${target.url}/feed`, 3500).then((r) =>
+      r.ok ? r : fetchTextSafe(`${target.url}/rss.xml`, 3500),
+    ),
     queryCrtShSubdomains(target.rootDomain),
     Promise.all(
       SUBDOMAINS.map(async (sub): Promise<SubdomainProbe> => {
@@ -174,13 +152,16 @@ export async function analyzeDigitalFootprint(
         } catch {
           return { subdomain: sub, host, resolves: false };
         }
-      })
+      }),
     ),
   ]);
 
   const contentVelocity = parseContentVelocity(sitemapRes.text, feedRes.ok ? feedRes.text : "");
 
-  const aiCrawlers = AI_BOTS.map((bot) => evaluateRobotsForBot(robotsRes.text, bot));
+  const aiCrawlers =
+    !robotsRes.ok || /^\s*</.test(robotsRes.text)
+      ? []
+      : AI_BOTS.map((bot) => evaluateRobotsForBot(robotsRes.text, bot));
 
   // Parse JSON-LD structured data
   const jsonLdTypes = new Set<string>();
@@ -220,12 +201,12 @@ export async function analyzeDigitalFootprint(
   const xAmzCf = headers?.get("x-amz-cf-id");
 
   const crmAndMap: string[] = [];
-  if (lowerHtml.includes("hs-scripts.com") || lowerHtml.includes("js.hsforms.net") || lowerHtml.includes("hubspot")) {
+  if (lowerHtml.includes("hs-scripts.com") || lowerHtml.includes("js.hsforms.net")) {
     crmAndMap.push("HubSpot");
   }
   if (lowerHtml.includes("munchkin.marketo") || lowerHtml.includes("marketo")) crmAndMap.push("Marketo");
   if (lowerHtml.includes("pardot.com") || lowerHtml.includes("pi.pardot")) crmAndMap.push("Pardot");
-  if (lowerHtml.includes("salesforce") || lowerHtml.includes("force.com")) crmAndMap.push("Salesforce");
+  if (/https?:\/\/[\w.-]*\.(?:salesforce|force)\.com\//.test(lowerHtml)) crmAndMap.push("Salesforce");
 
   const analytics: string[] = [];
   if (lowerHtml.includes("googletagmanager.com/gtm.js")) analytics.push("Google Tag Manager");
@@ -241,12 +222,17 @@ export async function analyzeDigitalFootprint(
   if (lowerHtml.includes("hotjar")) analytics.push("Hotjar");
 
   const adPixels: string[] = [];
-  if (lowerHtml.includes("snap.licdn.com") || lowerHtml.includes("linkedin insight") || lowerHtml.includes("_linkedin_partner_id")) {
+  if (
+    lowerHtml.includes("snap.licdn.com") ||
+    lowerHtml.includes("linkedin insight") ||
+    lowerHtml.includes("_linkedin_partner_id")
+  ) {
     adPixels.push("LinkedIn Insight Tag");
   }
-  if (lowerHtml.includes("googleadservices.com") || lowerHtml.includes("aw-")) adPixels.push("Google Ads");
+  if (lowerHtml.includes("googleadservices.com") || /\baw-\d{5,}/i.test(lowerHtml)) adPixels.push("Google Ads");
   if (lowerHtml.includes("connect.facebook.net") || lowerHtml.includes("fbq(")) adPixels.push("Meta Pixel");
-  if (lowerHtml.includes("static.ads-twitter.com") || lowerHtml.includes("twq(")) adPixels.push("X / Twitter Pixel");
+  if (lowerHtml.includes("static.ads-twitter.com") || lowerHtml.includes("twq("))
+    adPixels.push("X / Twitter Pixel");
 
   const hostingCdn: string[] = [];
   if (cfRay || serverHeader.includes("cloudflare")) hostingCdn.push("Cloudflare");
@@ -265,12 +251,12 @@ export async function analyzeDigitalFootprint(
   if (lowerHtml.includes("gatsby")) cmsAndFramework.push("Gatsby");
   if (lowerHtml.includes("shopify")) cmsAndFramework.push("Shopify");
 
-  const hasLlmsTxt =
-    llmsRes.ok && llmsRes.text.trim().length > 20 && !llmsRes.text.trim().toLowerCase().startsWith("<!doctype html");
+  const hasLlmsTxt = llmsRes.ok && llmsRes.text.trim().length > 20 && !llmsRes.text.trim().startsWith("<");
 
   return {
-    hasRobotsTxt: robotsRes.ok && robotsRes.text.length > 0 && !robotsRes.text.trim().toLowerCase().startsWith("<!doctype html"),
-    hasSitemapXml: sitemapRes.ok && (sitemapRes.text.includes("<urlset") || sitemapRes.text.includes("<sitemapindex")),
+    hasRobotsTxt: robotsRes.ok && robotsRes.text.length > 0 && !robotsRes.text.trim().startsWith("<"),
+    hasSitemapXml:
+      sitemapRes.ok && (sitemapRes.text.includes("<urlset") || sitemapRes.text.includes("<sitemapindex")),
     hasLlmsTxt,
     aiCrawlers,
     jsonLdTypes: Array.from(jsonLdTypes),

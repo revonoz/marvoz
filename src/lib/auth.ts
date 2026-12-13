@@ -1,197 +1,136 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { db, digest, transaction } from "./db";
+import { findInvite } from "./invites";
 
 export const AUTH_COOKIE_NAME = "gtm_client_access";
 export const ADMIN_COOKIE_NAME = "gtm_admin_session";
-
 export interface ClientSession {
   authenticated: boolean;
-  sessionId: string | null;
+  sessionId: string | null; // durable workspace, independent of the short-lived cookie
   inviteCode: string | null;
   isAdmin: boolean;
 }
-
-export function getExpectedAccessCode(): string {
-  return (process.env.CLIENT_ACCESS_CODE || "B2B-VIP-2026").trim();
+function matches(expected: string, actual: string) {
+  if (!expected || !actual) return false;
+  return crypto.timingSafeEqual(Buffer.from(digest(expected)), Buffer.from(digest(actual)));
 }
-
-export function isUsingDefaultAccessCode(): boolean {
-  return !process.env.CLIENT_ACCESS_CODE || process.env.CLIENT_ACCESS_CODE.trim() === "B2B-VIP-2026";
+function adminCode() {
+  return process.env.ADMIN_ACCESS_CODE?.trim() || "";
 }
-
-export function getExpectedAdminCode(): string {
-  return (process.env.ADMIN_ACCESS_CODE || "DEV-9482").trim();
+function legacyCode() {
+  return process.env.CLIENT_ACCESS_CODE?.trim() || "";
 }
-
-export function isUsingDefaultAdminCode(): boolean {
-  return !process.env.ADMIN_ACCESS_CODE || process.env.ADMIN_ACCESS_CODE.trim() === "DEV-9482";
+export function verifyAccessCode(code: string) {
+  const expected = legacyCode();
+  return (
+    (expected.length >= 12 || process.env.NODE_ENV === "development") &&
+    expected !== "B2B-VIP-2026" &&
+    matches(expected, code.trim())
+  );
 }
-
-function getHmacKey(): string {
-  return crypto
-    .createHash("sha256")
-    .update(`${getExpectedAdminCode()}::${getExpectedAccessCode()}::acme-gtm-hmac-v2`)
-    .digest("hex");
+export function verifyAdminCode(code: string) {
+  const expected = adminCode();
+  return expected.length >= 16 && matches(expected, code.trim());
 }
-
-function signPayload(payloadB64: string): string {
-  return crypto.createHmac("sha256", getHmacKey()).update(payloadB64).digest("hex");
+function version(admin: boolean, invite: string) {
+  return digest(
+    (admin ? adminCode() : invite === "LEGACY_CLIENT_CODE" ? legacyCode() : invite) +
+      "|" +
+      (process.env.MARVOZ_SECRET || ""),
+  );
 }
-
-function safeEqual(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, "utf8");
-  const bufB = Buffer.from(b, "utf8");
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
+function issue(admin: boolean, invite: string, owner: string) {
+  const token = crypto.randomBytes(32).toString("base64url");
+  const sql = db();
+  sql.prepare("DELETE FROM sessions WHERE expires<=?").run(Date.now());
+  sql
+    .prepare("INSERT INTO sessions VALUES (?,?,?,?,?,?)")
+    .run(digest(token), owner, invite, Number(admin), Date.now() + 604800000, version(admin, invite));
+  return token;
 }
-
-export function verifyAccessCode(code: string): boolean {
-  return safeEqual(getExpectedAccessCode(), (code || "").trim());
+export function createAdminSessionToken() {
+  return issue(true, "ADMIN", "admin-session");
 }
-
-export function verifyAdminCode(code: string): boolean {
-  const clean = (code || "").trim().toUpperCase();
-  if (!/^DEV-[A-Z0-9]{4,}$/.test(clean)) return false;
-  return safeEqual(getExpectedAdminCode().toUpperCase(), clean);
+export function createClientSessionToken(invite: string) {
+  const inv = findInvite(invite);
+  if (invite !== "LEGACY_CLIENT_CODE" && !inv) throw Error("Unknown invite");
+  return issue(false, invite, inv ? "invite:" + inv.id : "legacy:" + digest(legacyCode()));
 }
-
-export function createAdminSessionToken(): string {
-  return crypto
-    .createHash("sha256")
-    .update(`${getExpectedAdminCode()}::acme-gtm-admin-v1`)
-    .digest("hex");
-}
-
-export function verifyAdminSessionToken(token: string | undefined): boolean {
-  if (!token) return false;
-  return safeEqual(createAdminSessionToken(), token);
-}
-
-export function createClientSessionToken(inviteCode: string): string {
-  const payload = JSON.stringify({
-    sid: crypto.randomUUID(),
-    code: inviteCode,
-    iat: Date.now(),
-  });
-  const payloadB64 = Buffer.from(payload, "utf8").toString("base64url");
-  const sig = signPayload(payloadB64);
-  return `${payloadB64}.${sig}`;
-}
-
-export function parseClientSessionToken(
-  token: string | undefined
-): { sessionId: string; inviteCode: string } | null {
-  if (!token || !token.includes(".")) return null;
-  const [payloadB64, sig] = token.split(".");
-  if (!payloadB64 || !sig) return null;
-  if (!safeEqual(signPayload(payloadB64), sig)) return null;
-  try {
-    const parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8")) as {
-      sid?: string;
-      code?: string;
-    };
-    if (!parsed.sid || !parsed.code) return null;
-    return { sessionId: parsed.sid, inviteCode: parsed.code };
-  } catch {
-    return null;
+function readSession(token: string | undefined, admin: boolean) {
+  if (!token || !/^[a-zA-Z0-9_-]{43}$/.test(token)) return null;
+  const row = db()
+    .prepare("SELECT owner,invite,version FROM sessions WHERE hash=? AND admin=? AND expires>?")
+    .get(digest(token), Number(admin), Date.now());
+  if (!row || row.version !== version(admin, String(row.invite))) return null;
+  const inviteCode = String(row.invite);
+  if (!admin && inviteCode !== "LEGACY_CLIENT_CODE") {
+    const inv = findInvite(inviteCode);
+    if (!inv || inv.revoked || (inv.expiresAt && Date.parse(inv.expiresAt) <= Date.now())) return null;
   }
+  return { sessionId: String(row.owner), inviteCode };
+}
+export function parseClientSessionToken(token?: string) {
+  return readSession(token, false);
+}
+export function verifyAdminSessionToken(token?: string) {
+  return !!readSession(token, true);
 }
 
-async function readCookieValue(name: string, request?: Request): Promise<string | undefined> {
-  try {
-    const cookieStore = await cookies();
-    return cookieStore.get(name)?.value;
-  } catch {
-    if (!request) return undefined;
-    const cookieHeader = request.headers.get("cookie") || "";
-    const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
-    return match?.[1];
-  }
+async function readCookieValue(name: string, request?: Request) {
+  if (request)
+    return request.headers
+      .get("cookie")
+      ?.split(/;\s*/)
+      .find((c) => c.startsWith(name + "="))
+      ?.slice(name.length + 1);
+  return (await cookies()).get(name)?.value;
 }
-
-export async function isAdminAuthenticated(request?: Request): Promise<boolean> {
-  const headerCode = request?.headers.get("x-admin-access-code");
-  if (headerCode && verifyAdminCode(headerCode)) return true;
-  const token = await readCookieValue(ADMIN_COOKIE_NAME, request);
-  return verifyAdminSessionToken(token);
+export async function endSession(name: string, request: Request) {
+  const token = await readCookieValue(name, request);
+  if (token) db().prepare("DELETE FROM sessions WHERE hash=?").run(digest(token));
 }
-
+export async function isAdminAuthenticated(request?: Request) {
+  return (
+    verifyAdminCode(request?.headers.get("x-admin-access-code") || "") ||
+    verifyAdminSessionToken(await readCookieValue(ADMIN_COOKIE_NAME, request))
+  );
+}
 export async function getClientSession(request?: Request): Promise<ClientSession> {
   const isAdmin = await isAdminAuthenticated(request);
-
-  // Header shortcut for CLI/API automation
-  const headerCode = request?.headers.get("x-client-access-code");
-  if (headerCode && verifyAccessCode(headerCode)) {
-    const deterministicSid = crypto
-      .createHash("sha256")
-      .update(`hdr::${headerCode}`)
-      .digest("hex")
-      .slice(0, 24);
+  const parsed = parseClientSessionToken(await readCookieValue(AUTH_COOKIE_NAME, request));
+  if (parsed) return { authenticated: true, ...parsed, isAdmin };
+  if (isAdmin) return { authenticated: true, sessionId: "admin-session", inviteCode: "ADMIN", isAdmin };
+  if (verifyAccessCode(request?.headers.get("x-client-access-code") || ""))
     return {
       authenticated: true,
-      sessionId: `hdr-${deterministicSid}`,
-      inviteCode: "API_HEADER",
+      sessionId: "legacy:" + digest(legacyCode()),
+      inviteCode: "LEGACY_CLIENT_CODE",
       isAdmin,
     };
-  }
-
-  const token = await readCookieValue(AUTH_COOKIE_NAME, request);
-  const parsed = parseClientSessionToken(token);
-  if (parsed) {
+  return { authenticated: false, sessionId: null, inviteCode: null, isAdmin: false };
+}
+export function checkRateLimit(key: string, limit = 10, windowMs = 900000) {
+  return transaction((sql) => {
+    const now = Date.now(),
+      bucket = digest(key);
+    sql.prepare("DELETE FROM limits WHERE at<?").run(now - 86400000);
+    const row = sql
+      .prepare("SELECT COUNT(*) AS count,MIN(at) AS first FROM limits WHERE bucket=? AND at>?")
+      .get(bucket, now - windowMs)!;
+    const allowed = Number(row.count) < limit;
+    if (allowed) sql.prepare("INSERT INTO limits VALUES(?,?)").run(bucket, now);
     return {
-      authenticated: true,
-      sessionId: parsed.sessionId,
-      inviteCode: parsed.inviteCode,
-      isAdmin,
+      allowed,
+      remaining: Math.max(0, limit - Number(row.count) - 1),
+      retryAfterSec: allowed ? 0 : Math.ceil((Number(row.first) + windowMs - now) / 1000),
     };
-  }
-
-  if (isAdmin) {
-    return {
-      authenticated: true,
-      sessionId: "admin-session",
-      inviteCode: "ADMIN",
-      isAdmin: true,
-    };
-  }
-
-  return {
-    authenticated: false,
-    sessionId: null,
-    inviteCode: null,
-    isAdmin: false,
-  };
+  });
 }
-
-export async function isRequestAuthenticated(request?: Request): Promise<boolean> {
-  const session = await getClientSession(request);
-  return session.authenticated;
-}
-
-// In-memory sliding window rate limiter (10 scans / 15 min per IP)
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
-const RATE_LIMIT_MAX = 10;
-const scanTimestamps = new Map<string, number[]>();
-
-export function checkRateLimit(clientKey: string): { allowed: boolean; remaining: number; retryAfterSec: number } {
-  const now = Date.now();
-  const prev = scanTimestamps.get(clientKey) || [];
-  const recent = prev.filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
-
-  if (recent.length >= RATE_LIMIT_MAX) {
-    const oldest = recent[0];
-    const retryAfterSec = Math.max(1, Math.ceil((RATE_LIMIT_WINDOW_MS - (now - oldest)) / 1000));
-    scanTimestamps.set(clientKey, recent);
-    return { allowed: false, remaining: 0, retryAfterSec };
-  }
-
-  recent.push(now);
-  scanTimestamps.set(clientKey, recent);
-  return { allowed: true, remaining: RATE_LIMIT_MAX - recent.length, retryAfterSec: 0 };
-}
-
-export function getClientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim();
-  return request.headers.get("x-real-ip") || "local";
+export function getClientIp(request: Request) {
+  return process.env.TRUST_PROXY === "true"
+    ? request.headers.get("x-real-ip") ||
+        request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ||
+        "local"
+    : "local";
 }

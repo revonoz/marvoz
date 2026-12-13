@@ -1,104 +1,108 @@
-import { GoogleGenAI } from "@google/genai";
-import { NextResponse } from "next/server";
+import { z } from "zod";
+import { checkRateLimit, isAdminAuthenticated } from "@/lib/auth";
 import {
   computeCreditsLeftUsd,
   getAiConfig,
   listAvailableGeminiModels,
-  recordAiUsage,
+  safeModel,
   updateAiConfig,
 } from "@/lib/aiConfig";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { testSerpApi } from "@/lib/serpApi";
+import { scrapePage } from "@/lib/siteCrawl";
+import { requestSearch, SearchError, searchProviders } from "@/lib/webSearch";
+import { providerKey, geminiKey, keyStatus, storeKey, validKey } from "@/lib/vault";
+import { generate, AiUnavailable } from "@/lib/gemini";
 
-export async function GET(request: Request) {
-  if (!(await isAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Admin access required." }, { status: 401 });
-  }
-  const [config, availableModels] = await Promise.all([getAiConfig(), listAvailableGeminiModels()]);
-  return NextResponse.json({
-    config,
-    creditsLeftUsd: computeCreditsLeftUsd(config),
-    apiKeyConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
-    availableModels,
-  });
-}
-
-export async function POST(request: Request) {
-  if (!(await isAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Admin access required." }, { status: 401 });
-  }
+const searchAction = z
+  .object({ action: z.enum(["save", "test"]), apiKey: z.string().trim().refine(validKey).optional() })
+  .strict();
+const model = z.string().trim().refine(safeModel);
+const form = z
+  .object({
+    activeModel: model.optional(),
+    fallbackModel: model.optional(),
+    creditBudgetUsd: z.number().min(0).max(1000000).optional(),
+    resetUsage: z.boolean().optional(),
+    testConnection: z.boolean().optional(),
+    apiKey: z.string().trim().refine(validKey).optional(),
+    saveKey: z.boolean().optional(),
+  })
+  .strict();
+const json = (data: object, status = 200) =>
+  Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+async function handle(request: Request) {
+  if (!(await isAdminAuthenticated(request))) return json({ error: "Admin access required." }, 401);
   try {
-    const body = (await request.json()) as {
-      activeModel?: string;
-      fallbackModel?: string;
-      creditBudgetUsd?: number;
-      resetUsage?: boolean;
-      testConnection?: boolean;
-    };
-
-    if (body.testConnection) {
-      const apiKey = process.env.GEMINI_API_KEY?.trim();
-      if (!apiKey) {
-        return NextResponse.json({ ok: false, error: "GEMINI_API_KEY is not set in .env.local." }, { status: 400 });
+    const params = new URL(request.url).searchParams;
+    if (params.has("provider")) {
+      const parsed = z.enum(searchProviders).safeParse(params.get("provider"));
+      if (!parsed.success) return json({ error: "Unknown search provider." }, 400);
+      const provider = parsed.data;
+      if (request.method === "DELETE") storeKey(null, provider);
+      if (request.method === "POST") {
+        const form = searchAction.safeParse(await request.json().catch(() => null));
+        if (!form.success) return json({ error: "Check the API key format." }, 400);
+        const { action, apiKey } = form.data;
+        const key = apiKey || (action === "test" ? providerKey(provider) : "");
+        if (!key) return json({ error: "Enter a key first." }, 400);
+        if (!checkRateLimit("key-test-" + provider, 12, 60000).allowed)
+          return json({ error: "Too many tests. Retry in a minute." }, 429);
+        if (provider === "firecrawl") await scrapePage(key, "https://example.com/");
+        else if (provider === "serpapi") await testSerpApi(key);
+        else await requestSearch(key, "example.com", 1);
+        if (action === "save") storeKey(key, provider);
       }
-      const current = await getAiConfig();
-      const modelToTest = body.activeModel?.trim() || current.activeModel;
-      try {
-        const ai = new GoogleGenAI({ apiKey });
-        const response = await ai.models.generateContent({
-          model: modelToTest,
-          contents: [{ role: "user", parts: [{ text: "Reply with OK" }] }],
-        });
-        const usageMeta = (response as { usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } })
-          .usageMetadata;
-        const updated = await recordAiUsage({
-          model: modelToTest,
-          inputTokens: usageMeta?.promptTokenCount || 4,
-          outputTokens: usageMeta?.candidatesTokenCount || 1,
-          status: "ok",
-        });
-        return NextResponse.json({
-          ok: true,
-          model: modelToTest,
-          config: updated,
-          creditsLeftUsd: computeCreditsLeftUsd(updated),
-        });
-      } catch (err) {
-        const errMsg = err instanceof Error ? err.message : String(err);
-        const isDepleted =
-          errMsg.includes("402") ||
-          errMsg.toUpperCase().includes("RESOURCE_EXHAUSTED") ||
-          errMsg.toLowerCase().includes("credits are depleted");
-        const updated = await recordAiUsage({
-          model: modelToTest,
-          inputTokens: 0,
-          outputTokens: 0,
-          status: isDepleted ? "depleted" : "error",
-          error: errMsg,
-        });
-        return NextResponse.json({
-          ok: false,
-          error: errMsg.slice(0, 220),
-          config: updated,
-          creditsLeftUsd: computeCreditsLeftUsd(updated),
-        });
-      }
+      return json({ ok: true, status: keyStatus(provider) });
     }
-
-    const config = await updateAiConfig({
-      activeModel: typeof body.activeModel === "string" ? body.activeModel : undefined,
-      fallbackModel: typeof body.fallbackModel === "string" ? body.fallbackModel : undefined,
-      creditBudgetUsd:
-        typeof body.creditBudgetUsd === "number" && Number.isFinite(body.creditBudgetUsd)
-          ? body.creditBudgetUsd
-          : undefined,
-      resetUsage: Boolean(body.resetUsage),
-    });
-
-    return NextResponse.json({
+    let tested: string | undefined;
+    if (request.method === "DELETE") {
+      storeKey(null);
+      await updateAiConfig({});
+    } else if (request.method === "POST") {
+      const result = form.safeParse(await request.json().catch(() => null));
+      if (!result.success)
+        return json({ error: "Check the model ID, budget and key. Retired keys are blocked." }, 400);
+      const input = result.data;
+      if (input.testConnection || input.saveKey) {
+        if (input.saveKey && !input.apiKey) return json({ error: "Enter a new key first." }, 400);
+        if (!checkRateLimit("key-test", 12, 60000).allowed)
+          return json({ error: "Too many tests. Try again in a minute." }, 429);
+        const { response, model } = await generate("Reply only with OK", {
+          model: input.activeModel || (await getAiConfig()).activeModel,
+          key: input.apiKey,
+          config: { maxOutputTokens: 768 },
+          timeout: 15000,
+        });
+        if (!response.text?.trim()) return json({ error: "No response text. Try a different model." }, 422);
+        tested = model;
+        if (input.saveKey) {
+          storeKey(input.apiKey!);
+          await updateAiConfig({ activeModel: model });
+        }
+      } else await updateAiConfig(input);
+    }
+    const config = await getAiConfig();
+    return json({
+      ok: true,
+      model: tested,
       config,
       creditsLeftUsd: computeCreditsLeftUsd(config),
+      apiKeyConfigured: !!geminiKey(),
+      keyStatus: keyStatus(),
+      searchKeys: { serpapi: keyStatus("serpapi"), firecrawl: keyStatus("firecrawl"), exa: keyStatus("exa") },
+      availableModels: request.method === "GET" ? await listAvailableGeminiModels() : undefined,
     });
-  } catch {
-    return NextResponse.json({ error: "Failed to save AI configuration." }, { status: 500 });
+  } catch (e) {
+    return json(
+      {
+        ok: false,
+        error:
+          e instanceof SearchError || e instanceof AiUnavailable
+            ? e.message
+            : "Could not update AI settings. Check MARVOZ_SECRET and storage.",
+      },
+      400,
+    );
   }
 }
+export { handle as GET, handle as POST, handle as DELETE };

@@ -14,7 +14,7 @@ export async function DELETE(request: Request) {
 
     if (!all && !id) {
       const body = (await request.json().catch(() => ({}))) as { all?: boolean; id?: string };
-      all = Boolean(body.all);
+      all = body.all === true;
       id = (body.id || "").trim();
     }
 

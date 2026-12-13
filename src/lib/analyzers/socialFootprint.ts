@@ -1,3 +1,4 @@
+import { publicFetch } from "../publicWeb";
 import * as cheerio from "cheerio";
 import type { SocialFootprintResult, SocialProfile } from "../types";
 import { BROWSER_USER_AGENT } from "./websiteInfo";
@@ -11,7 +12,8 @@ const PLATFORM_MATCHERS: Array<{
 }> = [
   {
     platform: "LinkedIn",
-    regex: /^https?:\/\/([a-z0-9-]+\.)?linkedin\.com\/(company|school|in)\/[^/?#]+/i,
+    regex:
+      /^https?:\/\/([a-z0-9-]+\.)?linkedin\.com\/(company|school)\/[\w%-]+(?:\/(?:about|posts|people|jobs)?)?\/?$/i,
     handleExtract: (u) => u.pathname.split("/").filter(Boolean)[1] || "",
   },
   {
@@ -44,11 +46,28 @@ const PLATFORM_MATCHERS: Array<{
   },
 ];
 
-const IGNORED_HANDLES = new Set(["share", "sharer", "intent", "home", "login", "signup", "features", "pricing", "about"]);
+const IGNORED_HANDLES = new Set([
+  "share",
+  "sharer",
+  "intent",
+  "home",
+  "login",
+  "signup",
+  "features",
+  "pricing",
+  "about",
+]);
 
-async function verifySocialUrl(profile: { platform: PlatformName; url: string; handle: string }): Promise<SocialProfile> {
+async function verifySocialUrl(
+  profile: {
+    platform: PlatformName;
+    url: string;
+    handle: string;
+  },
+  request = publicFetch,
+): Promise<SocialProfile> {
   try {
-    const res = await fetch(profile.url, {
+    const res = await request(profile.url, {
       method: "HEAD",
       redirect: "follow",
       headers: { "User-Agent": BROWSER_USER_AGENT },
@@ -73,7 +92,13 @@ async function verifySocialUrl(profile: { platform: PlatformName; url: string; h
       };
     }
 
-    if (res.status >= 200 && res.status < 400) {
+    const destination = new URL(res.url);
+    const matcher = PLATFORM_MATCHERS.find((m) => m.platform === profile.platform);
+    if (
+      res.ok &&
+      matcher?.regex.test(destination.origin + destination.pathname) &&
+      matcher.handleExtract(destination).toLowerCase() === profile.handle
+    ) {
       return {
         ...profile,
         status: "verified",
@@ -86,35 +111,75 @@ async function verifySocialUrl(profile: { platform: PlatformName; url: string; h
       ...profile,
       status: "unreachable",
       statusCode: res.status,
-      note: `Returned HTTP ${res.status}`,
+      note: res.ok
+        ? "Redirected away from the linked profile. Reachability unconfirmed."
+        : `Returned HTTP ${res.status}`,
     };
   } catch {
     return {
       ...profile,
       status: "bot_protected",
       statusCode: null,
-      note: "Linked on homepage (verification timed out)",
+      note: "Linked on site (verification timed out)",
     };
   }
 }
 
-export async function analyzeSocialFootprint(html: string): Promise<SocialFootprintResult> {
-  const found = new Map<PlatformName, { platform: PlatformName; url: string; handle: string }>();
+export async function analyzeSocialFootprint(
+  html: string,
+  homepage?: string,
+  request = publicFetch,
+  loadPage?: (url: string) => Promise<import("./websiteInfo").FetchedPage>,
+): Promise<SocialFootprintResult> {
+  const found = new Map<
+    PlatformName,
+    { platform: PlatformName; url: string; handle: string; sourceUrl?: string }
+  >();
 
-  if (html) {
-    const $ = cheerio.load(html);
+  const pages = new Map<string, string>();
+  function scan(body: string, sourceUrl?: string) {
+    const $ = cheerio.load(body);
     $("a[href]").each((_, el) => {
-      const href = ($(el).attr("href") || "").trim();
-      if (!href.startsWith("http")) return;
+      const raw = ($(el).attr("href") || "").trim();
+      if (homepage && sourceUrl === homepage) {
+        try {
+          const page = new URL(raw, homepage);
+          const kind = (page.pathname + " " + $(el).text())
+            .match(/\b(about|contact|careers?|company)\b/i)?.[1]
+            ?.toLowerCase();
+          if (
+            kind &&
+            page.origin === new URL(homepage).origin &&
+            page.pathname !== new URL(homepage).pathname &&
+            !pages.has(kind)
+          )
+            pages.set(kind, page.origin + page.pathname);
+        } catch {
+          /* Invalid navigation URL */
+        }
+      }
+      const href = (raw.startsWith("//") ? "https:" + raw : raw).split(/[?#]/)[0];
+      if (!/^https?:\/\//i.test(href)) return;
 
       for (const matcher of PLATFORM_MATCHERS) {
-        if (found.has(matcher.platform)) continue;
+        if (
+          found.has(matcher.platform) ||
+          (sourceUrl !== homepage && matcher.platform !== "LinkedIn" && matcher.platform !== "Instagram")
+        )
+          continue;
+        if (
+          matcher.platform === "Instagram" &&
+          sourceUrl !== homepage &&
+          !$(el).closest("footer,nav,header,[role='contentinfo']").length
+        )
+          continue;
         if (matcher.regex.test(href)) {
           try {
             const parsed = new URL(href);
             const handle = matcher.handleExtract(parsed).toLowerCase();
             if (!handle || IGNORED_HANDLES.has(handle)) continue;
             found.set(matcher.platform, {
+              sourceUrl,
               platform: matcher.platform,
               url: `${parsed.origin}${parsed.pathname}`.replace(/\/$/, ""),
               handle,
@@ -127,7 +192,31 @@ export async function analyzeSocialFootprint(html: string): Promise<SocialFootpr
     });
   }
 
-  const verifiedProfiles = await Promise.all(Array.from(found.values()).map(verifySocialUrl));
+  if (html) scan(html, homepage);
+  if (html && homepage && (!found.has("LinkedIn") || !found.has("Instagram"))) {
+    const extra = await Promise.all(
+      [...new Set(pages.values())].slice(0, 3).map(async (url) => {
+        try {
+          if (loadPage) {
+            const r = await loadPage(url);
+            if (r.ok && new URL(r.finalUrl).origin === new URL(homepage).origin)
+              return { url: r.finalUrl, html: r.html };
+            return;
+          }
+          const r = await request(url, {
+            signal: AbortSignal.timeout(4000),
+            headers: { "User-Agent": BROWSER_USER_AGENT },
+          });
+          if (r.ok && new URL(r.url).origin === new URL(homepage).origin)
+            return { url: r.url, html: await r.text() };
+        } catch {
+          /* Incomplete coverage is not negative evidence. */
+        }
+      }),
+    );
+    for (const page of extra) if (page) scan(page.html, page.url);
+  }
+  const verifiedProfiles = await Promise.all(Array.from(found.values()).map((p) => verifySocialUrl(p, request)));
   const allPlatforms: PlatformName[] = ["LinkedIn", "X / Twitter", "YouTube", "GitHub", "Instagram", "Facebook"];
 
   const profiles: SocialProfile[] = allPlatforms.map((platform) => {
@@ -139,7 +228,7 @@ export async function analyzeSocialFootprint(html: string): Promise<SocialFootpr
       handle: "",
       status: "missing",
       statusCode: null,
-      note: platform === "LinkedIn" ? "Critical B2B gap: no LinkedIn link detected" : "Not linked on homepage",
+      note: platform === "LinkedIn" ? "Company profile unconfirmed" : "No link observed on sampled pages",
     };
   });
 
@@ -156,11 +245,8 @@ export async function analyzeSocialFootprint(html: string): Promise<SocialFootpr
   }
 
   const notes: string[] = [];
-  if (!hasLinkedIn) {
-    notes.push("No official LinkedIn company page link found on the homepage — high priority for B2B trust.");
-  }
   if (detectedCount === 0) {
-    notes.push("No social media links discovered on the homepage.");
+    notes.push("No social links observed on the sampled pages.");
   } else if (handleConsistency === "consistent") {
     notes.push("Brand handle is consistent across all linked social channels.");
   } else if (handleConsistency === "mixed") {

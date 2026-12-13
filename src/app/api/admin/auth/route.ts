@@ -3,7 +3,9 @@ import {
   ADMIN_COOKIE_NAME,
   createAdminSessionToken,
   isAdminAuthenticated,
-  isUsingDefaultAdminCode,
+  endSession,
+  checkRateLimit,
+  getClientIp,
   verifyAdminCode,
 } from "@/lib/auth";
 
@@ -11,18 +13,19 @@ export async function GET(request: Request) {
   const authenticated = await isAdminAuthenticated(request);
   return NextResponse.json({
     authenticated,
-    usingDefaultAdminCode: isUsingDefaultAdminCode(),
   });
 }
 
 export async function POST(request: Request) {
+  if (!checkRateLimit("admin-login:" + getClientIp(request), 20, 60000).allowed)
+    return NextResponse.json({ error: "Too many attempts. Try again in a minute." }, { status: 429 });
   try {
     const body = (await request.json()) as { code?: string };
     const code = (body?.code || "").trim();
     if (!code || !verifyAdminCode(code)) {
       return NextResponse.json(
-        { authenticated: false, error: "Invalid admin code. Enter your assigned DEV-XXXX code." },
-        { status: 401 }
+        { authenticated: false, error: "Invalid administrator credentials." },
+        { status: 401 },
       );
     }
 
@@ -40,7 +43,8 @@ export async function POST(request: Request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
+  await endSession(ADMIN_COOKIE_NAME, request);
   const res = NextResponse.json({ authenticated: false });
   res.cookies.set(ADMIN_COOKIE_NAME, "", {
     httpOnly: true,

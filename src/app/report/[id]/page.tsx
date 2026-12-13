@@ -6,11 +6,7 @@ import { canSessionAccessReport, getReport, stripReportForClient } from "@/lib/s
 
 export const dynamic = "force-dynamic";
 
-export default async function ReportPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function ReportPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await getClientSession();
   if (!session.authenticated) {
     redirect("/");
@@ -35,10 +31,5 @@ export default async function ReportPage({
     );
   }
 
-  return (
-    <ReportView
-      report={session.isAdmin ? report : stripReportForClient(report)}
-      isAdmin={session.isAdmin}
-    />
-  );
+  return <ReportView report={session.isAdmin ? report : stripReportForClient(report)} isAdmin={session.isAdmin} />;
 }

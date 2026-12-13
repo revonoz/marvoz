@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["playwright-core", "cheerio"],
+  outputFileTracingRoot: process.cwd(),
+  serverExternalPackages: ["playwright-core", "cheerio", "undici", "ipaddr.js"],
   images: {
     unoptimized: true,
   },

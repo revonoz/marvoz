@@ -5,27 +5,32 @@ import { Loader2, MessageSquare, Send, Sparkles, X } from "lucide-react";
 import type { ChatMessage } from "@/lib/types";
 
 const PROMPT_CHIPS = [
-  "Rewrite our hero copy for a VP of Sales",
-  "Give me the exact Nginx security headers we are missing",
-  "How do we fix our DMARC & email deliverability?",
-  "Summarize our top 3 quick wins this week",
+  "Why did we receive this score?",
+  "Where are our competitors stronger?",
+  "What are our strongest signals?",
+  "What changed since the previous audit?",
 ];
 
 export function AnalystDrawer({
+  admin,
   open,
   onClose,
   reportId,
   companyName,
 }: {
+  admin: boolean;
   open: boolean;
   onClose: () => void;
   reportId: string;
   companyName: string;
 }) {
+  const [mode, setMode] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
-      content: `Ask me anything about **${companyName}**'s scan — copy rewrites, missing DNS records, security headers, or prioritized GTM actions.`,
+      content:
+        `Ask about ${companyName}’s score, strengths, competitor benchmarks or changes since the last scan.` +
+        (admin ? " References like [E1] open the supporting evidence." : ""),
     },
   ]);
   const [input, setInput] = useState("");
@@ -35,15 +40,17 @@ export function AnalystDrawer({
 
   useEffect(() => {
     if (open) {
-      setTimeout(() => inputRef.current?.focus(), 80);
+      const timer = setTimeout(() => inputRef.current?.focus(), 80);
+      return () => clearTimeout(timer);
     }
   }, [open]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+  }, [messages, loading, open]);
 
   useEffect(() => {
+    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && open) onClose();
     };
@@ -51,6 +58,15 @@ export function AnalystDrawer({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
+  function reveal(id: string) {
+    onClose();
+    const detail = document.getElementById(id);
+    if (!(detail instanceof HTMLDetailsElement)) return;
+    detail.open = true;
+    const group = detail.parentElement?.closest("details");
+    if (group) group.open = true;
+    detail.scrollIntoView({ block: "center" });
+  }
   async function ask(question: string) {
     const trimmed = question.trim();
     if (!trimmed || loading) return;
@@ -67,10 +83,11 @@ export function AnalystDrawer({
         body: JSON.stringify({
           reportId,
           question: trimmed,
-          history: nextMessages,
+          history: messages.slice(-6).map((m) => ({ ...m, content: m.content.slice(0, 1800) })),
         }),
       });
-      const data = (await res.json()) as { answer?: string; error?: string };
+      const data = (await res.json()) as { answer?: string; error?: string; mode?: string };
+      if (data.mode) setMode(data.mode === "gemini" ? "Gemini" : "Local analysis");
       setMessages([
         ...nextMessages,
         {
@@ -106,12 +123,14 @@ export function AnalystDrawer({
       <div className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#143D32] text-white">
               <Sparkles className="h-4 w-4" />
             </div>
             <div>
               <h2 className="text-sm font-semibold text-slate-900">Ask the Analyst</h2>
-              <p className="text-xs text-slate-500">Grounded strictly in {companyName}&apos;s scan</p>
+              <p className="text-xs text-slate-500">
+                {companyName} · {mode || "Report analysis"}
+              </p>
             </div>
           </div>
           <button
@@ -126,10 +145,7 @@ export function AnalystDrawer({
 
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
           {messages.map((msg, i) => (
-            <div
-              key={i}
-              className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-            >
+            <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
               <div
                 className={`max-w-[90%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${
                   msg.role === "user"
@@ -137,13 +153,23 @@ export function AnalystDrawer({
                     : "border border-slate-200 bg-slate-50 text-slate-800"
                 }`}
               >
-                {msg.content}
+                {admin && msg.role === "assistant"
+                  ? msg.content.split(/(\[E\d+\])/g).map((part, n) =>
+                      /^\[E\d+\]$/.test(part) ? (
+                        <button className="font-bold underline" key={n} onClick={() => reveal(part.slice(1, -1))}>
+                          {part}
+                        </button>
+                      ) : (
+                        part
+                      ),
+                    )
+                  : msg.content}
               </div>
             </div>
           ))}
           {loading && (
             <div className="flex items-center gap-2 text-xs text-slate-500">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Analyzing report evidence...
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Reviewing the report...
             </div>
           )}
           <div ref={bottomRef} />
@@ -176,13 +202,15 @@ export function AnalystDrawer({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask about copy, security, DNS, or GTM..."
-              className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              placeholder="Ask about this report…"
+              maxLength={1500}
+              aria-label="Question about this report"
+              className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
             />
             <button
               type="submit"
               disabled={loading || !input.trim()}
-              className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-3.5 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
+              className="inline-flex items-center justify-center rounded-lg bg-[#143D32] px-3.5 py-2 text-white hover:bg-[#0F2E26] disabled:opacity-50"
               aria-label="Send question"
             >
               <Send className="h-4 w-4" />

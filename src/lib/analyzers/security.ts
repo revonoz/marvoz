@@ -1,3 +1,4 @@
+import { publicFetch, publicAddress } from "../publicWeb";
 import dns from "dns/promises";
 import tls from "tls";
 import type { ResolvedTarget, SecurityHeaderCheck, SecurityResult } from "../types";
@@ -46,11 +47,12 @@ const SECURITY_HEADERS: Array<{
   },
 ];
 
-function checkTlsCert(hostname: string): Promise<SecurityResult["tls"]> {
+async function checkTlsCert(hostname: string): Promise<SecurityResult["tls"]> {
+  const ip = await publicAddress(hostname);
   return new Promise((resolve) => {
     const socket = tls.connect(
       {
-        host: hostname,
+        host: ip.address,
         port: 443,
         servername: hostname,
         timeout: 6000,
@@ -85,7 +87,7 @@ function checkTlsCert(hostname: string): Promise<SecurityResult["tls"]> {
             error: err instanceof Error ? err.message : "TLS inspection failed",
           });
         }
-      }
+      },
     );
 
     socket.on("timeout", () => {
@@ -116,7 +118,7 @@ function checkTlsCert(hostname: string): Promise<SecurityResult["tls"]> {
 
 async function checkHttpToHttpsRedirect(hostname: string): Promise<boolean> {
   try {
-    const res = await fetch(`http://${hostname}`, {
+    const res = await publicFetch(`http://${hostname}`, {
       method: "HEAD",
       redirect: "manual",
       signal: AbortSignal.timeout(4500),
@@ -191,7 +193,7 @@ export function fingerprintDnsStack(mxRecords: string[], txtRecords: string[]): 
 export async function analyzeSecurity(
   target: ResolvedTarget,
   responseHeaders?: Headers,
-  finalUrl?: string
+  finalUrl?: string,
 ): Promise<SecurityResult> {
   const isHttps = (finalUrl || target.url).toLowerCase().startsWith("https://");
 
@@ -215,14 +217,18 @@ export async function analyzeSecurity(
             return null;
           }
         }
-      })
+      }),
     ),
   ]);
 
   let headersToInspect = responseHeaders;
   if (!headersToInspect) {
     try {
-      const r = await fetch(target.url, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(5000) });
+      const r = await publicFetch(target.url, {
+        method: "HEAD",
+        redirect: "follow",
+        signal: AbortSignal.timeout(5000),
+      });
       headersToInspect = r.headers;
     } catch {
       headersToInspect = new Headers();

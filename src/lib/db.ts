@@ -1,0 +1,104 @@
+import { DatabaseSync } from "node:sqlite";
+import fs from "node:fs";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import type { FullReport, InviteCode, LeadSubmission } from "./types";
+
+let connection: DatabaseSync | undefined;
+export const digest = (text: string) => createHash("sha256").update(text).digest("hex");
+
+export function db() {
+  if (connection) return connection;
+  const directory = path.resolve(process.env.MARVOZ_DATA_DIR || "data");
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const sql = new DatabaseSync(path.join(directory, "marvoz.sqlite"));
+  try {
+    sql.exec(`
+      PRAGMA busy_timeout = 5000;
+      PRAGMA journal_mode = WAL;
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS invites(id TEXT PRIMARY KEY, code TEXT UNIQUE, body TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY, owner TEXT, domain TEXT, created TEXT, body TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS by_owner ON reports(owner, created DESC);
+      CREATE INDEX IF NOT EXISTS by_site ON reports(owner, domain, created DESC);
+      CREATE TABLE IF NOT EXISTS leads(id TEXT PRIMARY KEY, created TEXT, body TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, owner TEXT, invite TEXT, admin INTEGER, expires INTEGER, version TEXT);
+      CREATE TABLE IF NOT EXISTS shares(hash TEXT PRIMARY KEY, report TEXT UNIQUE REFERENCES reports(id) ON DELETE CASCADE, expires INTEGER);
+      CREATE TABLE IF NOT EXISTS limits(bucket TEXT, at INTEGER);
+      CREATE INDEX IF NOT EXISTS by_time ON limits(at);
+      CREATE INDEX IF NOT EXISTS by_bucket ON limits(bucket,at);
+      CREATE TABLE IF NOT EXISTS reservations(id TEXT PRIMARY KEY, cost REAL, expires INTEGER);
+      CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, owner TEXT, input TEXT, progress TEXT, state TEXT, updated INTEGER, lease TEXT);
+      CREATE INDEX IF NOT EXISTS by_job_owner ON jobs(owner, updated DESC);
+      CREATE TABLE IF NOT EXISTS captures(report TEXT REFERENCES reports(id) ON DELETE CASCADE, device TEXT, bytes BLOB, PRIMARY KEY(report,device));
+    `);
+    sql.exec("BEGIN IMMEDIATE");
+    if (!sql.prepare("SELECT 1 FROM settings WHERE name='imported'").get()) {
+      // Never silently replace unreadable stores. Roll back the whole import.
+      const read = (name: string) => {
+        const file = path.join(directory, name + ".json");
+        if (!fs.existsSync(file)) return undefined;
+        const value = JSON.parse(fs.readFileSync(file, "utf8"));
+        if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Invalid " + name + " store");
+        return value;
+      };
+      const rows = <T>(name: string): T[] => {
+        const store = read(name);
+        if (!store) return [];
+        if (!Array.isArray(store[name])) throw Error("Invalid " + name + " records");
+        return store[name].slice().reverse();
+      };
+      for (const i of rows<InviteCode>("invites"))
+        sql.prepare("INSERT INTO invites VALUES(?,?,?)").run(i.id, i.code, JSON.stringify(i));
+      for (const l of rows<LeadSubmission>("leads"))
+        sql.prepare("INSERT INTO leads VALUES(?,?,?)").run(l.id, l.createdAt, JSON.stringify(l));
+      for (const r of rows<FullReport>("reports")) {
+        // Older sessions had no persistent client identity. Never pool historical private reports.
+        sql
+          .prepare("INSERT INTO reports VALUES(?,?,?,?,?)")
+          .run(r.id, r.ownerSessionId || null, r.target.rootDomain.toLowerCase(), r.createdAt, JSON.stringify(r));
+      }
+      const config = read("ai-config");
+      if (config) {
+        delete config.lastError;
+        delete config.apiKey;
+        sql.prepare("INSERT INTO settings VALUES('config',?)").run(JSON.stringify(config));
+      }
+      sql.exec("INSERT INTO settings VALUES('imported','true')");
+    }
+    sql.exec("COMMIT");
+    connection = sql;
+    return sql;
+  } catch (e) {
+    sql.close();
+    throw e;
+  }
+}
+
+export function transaction<T>(run: (sql: DatabaseSync) => T): T {
+  const sql = db();
+  sql.exec("BEGIN IMMEDIATE");
+  try {
+    const result = run(sql);
+    sql.exec("COMMIT");
+    return result;
+  } catch (e) {
+    sql.exec("ROLLBACK");
+    throw e;
+  }
+}
+
+export function setting<T>(name: string): T | undefined {
+  const row = db().prepare("SELECT value FROM settings WHERE name=?").get(name);
+  return row ? (JSON.parse(String(row.value)) as T) : undefined;
+}
+
+export function saveSetting(name: string, value: unknown) {
+  db().prepare("INSERT OR REPLACE INTO settings VALUES(?,?)").run(name, JSON.stringify(value));
+}
+
+export function closeDb() {
+  connection?.close();
+  connection = undefined;
+}

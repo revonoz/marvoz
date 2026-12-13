@@ -1,3 +1,4 @@
+import { publicFetch } from "../publicWeb";
 import * as cheerio from "cheerio";
 import type { BrokenLinkSample, KeyPageProbe, ResolvedTarget, WebsiteInfoResult } from "../types";
 
@@ -5,6 +6,10 @@ export const BROWSER_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 export interface FetchedPage {
+  source?: "firecrawl";
+  markdown?: string;
+  originalHtml?: string;
+  originAvailable?: boolean;
   ok: boolean;
   status: number | null;
   finalUrl: string;
@@ -15,7 +20,7 @@ export interface FetchedPage {
 
 export async function fetchPageHtml(url: string, timeoutMs = 10000): Promise<FetchedPage> {
   try {
-    const res = await fetch(url, {
+    const res = await publicFetch(url, {
       method: "GET",
       redirect: "follow",
       headers: {
@@ -38,7 +43,7 @@ export async function fetchPageHtml(url: string, timeoutMs = 10000): Promise<Fet
     if (url.startsWith("https://")) {
       try {
         const httpUrl = url.replace(/^https:\/\//, "http://");
-        const res = await fetch(httpUrl, {
+        const res = await publicFetch(httpUrl, {
           method: "GET",
           redirect: "follow",
           headers: { "User-Agent": BROWSER_USER_AGENT },
@@ -70,7 +75,7 @@ export async function fetchPageHtml(url: string, timeoutMs = 10000): Promise<Fet
 async function probePath(baseUrl: string, path: string): Promise<KeyPageProbe> {
   const targetUrl = new URL(path, baseUrl).toString();
   try {
-    const res = await fetch(targetUrl, {
+    const res = await publicFetch(targetUrl, {
       method: "HEAD",
       redirect: "follow",
       headers: { "User-Agent": BROWSER_USER_AGENT },
@@ -78,7 +83,7 @@ async function probePath(baseUrl: string, path: string): Promise<KeyPageProbe> {
     });
     // Some servers return 405 on HEAD
     if (res.status === 405) {
-      const getRes = await fetch(targetUrl, {
+      const getRes = await publicFetch(targetUrl, {
         method: "GET",
         redirect: "follow",
         headers: { "User-Agent": BROWSER_USER_AGENT },
@@ -87,14 +92,14 @@ async function probePath(baseUrl: string, path: string): Promise<KeyPageProbe> {
       return {
         path,
         url: targetUrl,
-        exists: getRes.ok,
+        exists: getRes.ok && new URL(getRes.url).pathname !== "/",
         status: getRes.status,
       };
     }
     return {
       path,
       url: targetUrl,
-      exists: res.status >= 200 && res.status < 400,
+      exists: res.ok && new URL(res.url).pathname !== "/",
       status: res.status,
     };
   } catch {
@@ -102,9 +107,34 @@ async function probePath(baseUrl: string, path: string): Promise<KeyPageProbe> {
   }
 }
 
+export function hasHomepageEvidence(page: FetchedPage, parsed?: cheerio.CheerioAPI) {
+  if (!page.ok || page.status === null || page.status >= 400 || !page.html.trim()) return false;
+  const type = page.headers.get("content-type");
+  if (type && !/html/i.test(type)) return false;
+  if (
+    /<(title|h1)\b[^>]*>\s*(just a moment|attention required|access denied|captcha|verify (?:that )?you are human|403 forbidden|404(?: not found)?\b|page not found|checking your browser)/i.test(
+      page.html,
+    )
+  )
+    return false;
+  // An empty client-rendered shell cannot establish that buyer-facing content is absent.
+  const $ = parsed || cheerio.load(page.html);
+  const body = $("body").clone();
+  body.find("script,style,noscript,svg").remove();
+  const sample = body.text().replace(/\s+/g, " ").trim();
+  return (
+    sample.length >= 12 &&
+    !/^(?:please )?(?:enable javascript|verify (?:that )?you are (?:a )?human|checking (?:your )?browser|access denied|please verify your identity)\b/i.test(
+      sample,
+    )
+  );
+}
+
 export async function analyzeWebsiteInfo(
   target: ResolvedTarget,
-  prefetched?: FetchedPage
+  prefetched?: FetchedPage,
+  probe: typeof probePath = probePath,
+  loadPage: (url: string) => Promise<FetchedPage> = (url) => fetchPageHtml(url, 4000),
 ): Promise<WebsiteInfoResult> {
   const page = prefetched || (await fetchPageHtml(target.url));
   const empty: WebsiteInfoResult = {
@@ -155,11 +185,17 @@ export async function analyzeWebsiteInfo(
     },
   };
 
-  if (!page.html) {
-    return empty;
+  const $ = cheerio.load(page.html);
+  if (!hasHomepageEvidence(page, $)) {
+    return {
+      ...empty,
+      error:
+        "Insufficient homepage evidence" +
+        (page.status ? " (HTTP " + page.status + ")" : "") +
+        ". Check the URL or retry later.",
+    };
   }
 
-  const $ = cheerio.load(page.html);
   const rawHtmlLower = page.html.toLowerCase();
 
   const title = $("title").first().text().replace(/\s+/g, " ").trim();
@@ -187,7 +223,7 @@ export async function analyzeWebsiteInfo(
   const bodyText = $bodyClone.text().replace(/\s+/g, " ").trim();
   const words = bodyText ? bodyText.split(" ") : [];
   const wordCount = words.length;
-  const bodyTextSample = bodyText.slice(0, 2500);
+  const bodyTextSample = (page.markdown || bodyText).slice(0, 2500);
 
   // Extract hero / above-the-fold text from the cleaned clone (no inline <style>/<script> CSS leaks)
   const heroCandidate =
@@ -207,20 +243,46 @@ export async function analyzeWebsiteInfo(
   const altCoveragePct = totalImages > 0 ? Math.round((imagesWithAlt / totalImages) * 100) : 100;
 
   // Key B2B pages
-  const keyPaths = ["/pricing", "/about", "/solutions", "/services", "/products", "/security", "/contact", "/case-studies", "/customers", "/careers"];
-  const keyPages = await Promise.all(keyPaths.map((p) => probePath(page.finalUrl, p)));
+  const keyPaths = [
+    "/pricing",
+    "/about",
+    "/solutions",
+    "/services",
+    "/products",
+    "/security",
+    "/contact",
+    "/case-studies",
+    "/customers",
+    "/careers",
+  ];
+  const keyPages = await Promise.all(keyPaths.map((p) => probe(page.finalUrl, p)));
 
   // Fetch descriptive text from first available company/offering page to understand industry & niche
   let aboutPageText = "";
   const descriptiveCandidates = ["/about", "/solutions", "/services", "/products"];
+  // Prefer real navigation paths (e.g. /about-us/) over guessed slugs.
+  const linkedPages = new Map<string, string>();
+  if (page.source === "firecrawl") {
+    $("a[href]").each((_, el) => {
+      try {
+        const link = new URL($(el).attr("href")!, page.finalUrl);
+        if (link.origin !== new URL(page.finalUrl).origin) return;
+        const name = link.pathname.match(/^\/(about(?:-us)?|solutions|services|products)\/?$/i)?.[1];
+        if (name) linkedPages.set("/" + name.toLowerCase().replace("-us", ""), link.origin + link.pathname);
+      } catch {
+        /* Ignore malformed links. */
+      }
+    });
+  }
   for (const path of descriptiveCandidates) {
     const match = keyPages.find((p) => p.path === path && p.exists);
-    if (!match) continue;
-    const subPage = await fetchPageHtml(match.url, 4000);
-    if (subPage.html) {
+    const url = linkedPages.get(path) ?? match?.url;
+    if (!url) continue;
+    const subPage = await loadPage(url);
+    if (subPage.ok && subPage.html) {
       const $sub = cheerio.load(subPage.html);
       $sub("script, style, noscript, svg, nav, footer").remove();
-      const txt = $sub("body").text().replace(/\s+/g, " ").trim();
+      const txt = subPage.markdown || $sub("body").text().replace(/\s+/g, " ").trim();
       if (txt.length >= 80) {
         aboutPageText = txt.slice(0, 1500);
         break;
@@ -253,7 +315,7 @@ export async function analyzeWebsiteInfo(
   const internalLinkSample: BrokenLinkSample[] = await Promise.all(
     Array.from(internalUrls).map(async (linkUrl) => {
       try {
-        const res = await fetch(linkUrl, {
+        const res = await publicFetch(linkUrl, {
           method: "HEAD",
           redirect: "follow",
           headers: { "User-Agent": BROWSER_USER_AGENT },
@@ -264,7 +326,7 @@ export async function analyzeWebsiteInfo(
       } catch {
         return { url: linkUrl, status: null, ok: false };
       }
-    })
+    }),
   );
 
   // Funnel & Lead-Capture detection
@@ -272,21 +334,28 @@ export async function analyzeWebsiteInfo(
   $("a, button").each((_, el) => {
     const t = $(el).text().replace(/\s+/g, " ").trim();
     if (t.length >= 2 && t.length <= 42) {
-      if (/(demo|trial|get started|book|schedule|contact|talk to sales|pricing|sign up|start free|request)/i.test(t)) {
+      if (
+        /(demo|trial|get started|book|schedule|contact|talk to sales|pricing|sign up|start free|request|quote|rfq|estimate|consultation|get in touch|reach out|try free|start building|enquire|inquire)/i.test(
+          t,
+        )
+      ) {
         ctaTexts.push(t);
       }
     }
   });
   const primaryCtas = Array.from(new Set(ctaTexts)).slice(0, 10);
-  const allCtaJoined = primaryCtas.join(" ").toLowerCase();
+  const allCtaJoined = ctaTexts.join(" ").toLowerCase();
 
   const hasDemoCta = /(book a demo|request a demo|get a demo|watch demo|live demo|demo|talk to sales)/i.test(
-    allCtaJoined
+    allCtaJoined,
   );
-  const hasTrialCta = /(free trial|start free|try free|start building|sign up free|get started)/i.test(allCtaJoined);
+  const hasTrialCta = /(free trial|start free|try free|start building|sign up free|get started)/i.test(
+    allCtaJoined,
+  );
   const hasContactCta =
-    /(contact|talk to sales|get in touch|reach out)/i.test(allCtaJoined) ||
-    keyPages.some((p) => p.path === "/contact" && p.exists);
+    /(contact|talk to sales|get in touch|reach out|quote|rfq|estimate|consultation|enquire|inquire)/i.test(
+      allCtaJoined,
+    ) || keyPages.some((p) => p.path === "/contact" && p.exists);
   const hasPublicPricing =
     keyPages.some((p) => p.path === "/pricing" && p.exists) ||
     /\$\d+(\.\d{2})?\s*(\/|per)\s*(mo|month|user|seat|year)/i.test(bodyText);
@@ -342,8 +411,10 @@ export async function analyzeWebsiteInfo(
   if (/iso\s*13485/i.test(combinedCertText)) complianceMarkers.push("ISO 13485");
   if (/iso\s*14001/i.test(combinedCertText)) complianceMarkers.push("ISO 14001");
   if (/iso\s*45001/i.test(combinedCertText)) complianceMarkers.push("ISO 45001");
-  if (/\bce\s*(certified|mark|marking|compliant)\b/i.test(combinedCertText)) complianceMarkers.push("CE Certified");
-  if (/\bfcc\s*(certified|compliant|approved|part\s*15)\b/i.test(combinedCertText)) complianceMarkers.push("FCC Certified");
+  if (/\bce\s*(certified|mark|marking|compliant)\b/i.test(combinedCertText))
+    complianceMarkers.push("CE Certified");
+  if (/\bfcc\s*(certified|compliant|approved|part\s*15)\b/i.test(combinedCertText))
+    complianceMarkers.push("FCC Certified");
   if (/\bul\s*(listed|certified|recognized)\b/i.test(combinedCertText)) complianceMarkers.push("UL Listed");
   if (/\brohs\b/i.test(combinedCertText)) complianceMarkers.push("RoHS");
   if (/\biec\s*\d{4,5}\b/i.test(combinedCertText)) complianceMarkers.push("IEC Standard");
@@ -361,8 +432,7 @@ export async function analyzeWebsiteInfo(
     /(trust center|security\.|vanta\.com|drata\.com|safe\.|trust\.)/i.test(rawHtmlLower);
 
   const hasTestimonials =
-    /(testimonial|what our customers say|“|"[^"]{25,}"\s*[-–—])/i.test(bodyText) ||
-    $("blockquote").length > 0;
+    /(testimonial|what our customers say|“|"[^"]{25,}"\s*[-–—])/i.test(bodyText) || $("blockquote").length > 0;
 
   // Hiring & Growth velocity signals
   const careersPageExists = keyPages.some((p) => p.path === "/careers" && p.exists);
@@ -376,7 +446,8 @@ export async function analyzeWebsiteInfo(
   if (rawHtmlLower.includes("myworkdayjobs.com")) atsTools.push("Workday");
 
   return {
-    reachable: page.ok || (page.status !== null && page.status < 500),
+    reachable: true,
+    contentSource: page.source ?? "direct",
     statusCode: page.status,
     finalUrl: page.finalUrl,
     error: page.error,
