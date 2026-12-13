@@ -255,7 +255,7 @@ export default function HomePage() {
             Private Client GTM Portal
           </div>
           <h1 className="text-[clamp(2.25rem,4.5vw,3.35rem)] font-bold tracking-[-0.028em] leading-[1.08] text-[#181C1B]">
-            Where does your B2B buyer journey break down?
+            Evidence-backed B2B GTM intelligence on any company
           </h1>
           <MarvozDivider className="mx-auto my-5 max-w-[180px]" />
           <p className="mt-2 text-base leading-relaxed text-[#555E5B] sm:text-lg">
@@ -489,35 +489,6 @@ export default function HomePage() {
                 </div>
               </div>
             )}
-
-            {/* Feature Pillars */}
-            <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-3">
-              {[
-                {
-                  eyebrow: "01 · Strategy",
-                  title: "Industry & Niche Discovery",
-                  desc: "Automatically detects what the company sells, their business model, and adapts scoring for any B2B industry.",
-                },
-                {
-                  eyebrow: "02 · Positioning",
-                  title: "Auto-Generated ICP",
-                  desc: "Builds target buyer industries, company size, decision makers, buying triggers, and pain points solved.",
-                },
-                {
-                  eyebrow: "03 · Growth",
-                  title: "Security, Footprint & Trust",
-                  desc: "Diagnostic scoring across TLS/DMARC, MarTech, site indexing, LinkedIn footprint, and domain maturity.",
-                },
-              ].map((item) => (
-                <div key={item.title} className="apple-card rounded-[20px] p-5">
-                  <div className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[#6E9B87]">
-                    {item.eyebrow}
-                  </div>
-                  <h3 className="mt-2 text-sm font-semibold text-[#181C1B]">{item.title}</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#555E5B]">{item.desc}</p>
-                </div>
-              ))}
-            </div>
 
             {/* Recent Client Audits */}
             {recentReports.length > 0 && (
