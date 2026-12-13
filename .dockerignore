@@ -1,0 +1,12 @@
+.git
+.gitignore
+.next
+.env
+.env.*
+data
+node_modules
+out
+*.log
+*.tsbuildinfo
+.DS_Store
+README.md
