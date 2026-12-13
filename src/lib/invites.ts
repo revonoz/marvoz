@@ -5,7 +5,7 @@ import type { InviteCode } from "./types";
 export function generateFormattedInviteCode() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const part = () => Array.from(crypto.randomBytes(4), (n) => alphabet[n % alphabet.length]).join("");
-  return `INV-${part()}-${part()}`;
+  return `INV-${part()}`;
 }
 export function findInvite(code: string): InviteCode | undefined {
   const row = db().prepare("SELECT body FROM invites WHERE code=?").get(code);
@@ -22,19 +22,25 @@ export async function createInviteCode(input: {
   maxUses?: number | null;
   expiresInDays?: number | null;
 }) {
-  const now = Date.now();
-  return save({
-    id: crypto.randomUUID(),
-    code: generateFormattedInviteCode(),
-    label: (input.label?.trim() || "Private Client").slice(0, 80),
-    createdAt: new Date(now).toISOString(),
-    expiresAt:
-      input.expiresInDays && input.expiresInDays > 0
-        ? new Date(now + input.expiresInDays * 86400000).toISOString()
-        : null,
-    maxUses: input.maxUses && input.maxUses > 0 ? Math.floor(input.maxUses) : null,
-    usesCount: 0,
-    revoked: false,
+  return transaction(() => {
+    const now = Date.now();
+    let code = generateFormattedInviteCode();
+    for (let attempt = 0; attempt < 16 && findInvite(code); attempt++) {
+      code = generateFormattedInviteCode();
+    }
+    return save({
+      id: crypto.randomUUID(),
+      code,
+      label: (input.label?.trim() || "Private Client").slice(0, 80),
+      createdAt: new Date(now).toISOString(),
+      expiresAt:
+        input.expiresInDays && input.expiresInDays > 0
+          ? new Date(now + input.expiresInDays * 86400000).toISOString()
+          : null,
+      maxUses: input.maxUses && input.maxUses > 0 ? Math.floor(input.maxUses) : null,
+      usesCount: 0,
+      revoked: false,
+    });
   });
 }
 export async function listInviteCodes(): Promise<InviteCode[]> {
@@ -59,7 +65,13 @@ export async function redeemInviteCode(
   rawCode: string,
 ): Promise<{ valid: boolean; invite?: InviteCode; reason?: string }> {
   return transaction(() => {
-    const inv = findInvite(rawCode.trim().toUpperCase());
+    const normalized = rawCode.trim().toUpperCase().replace(/^(?:INV-\s*)+/, "INV-");
+    if (!normalized || normalized === "INV-") {
+      return { valid: false, reason: "Invalid, expired or exhausted invitation." };
+    }
+    const inv =
+      findInvite(normalized) ||
+      (/^[A-Z2-9]{4}(?:-[A-Z2-9]{4})?$/.test(normalized) ? findInvite("INV-" + normalized) : undefined);
     if (
       !inv ||
       inv.revoked ||

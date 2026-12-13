@@ -78,7 +78,7 @@ export async function main() {
 
   // 4b. Invite code lifecycle (create -> redeem -> exhaust -> revoke)
   const invite = await createInviteCode({ label: "Test Client", maxUses: 1, expiresInDays: 7 });
-  assert.match(invite.code, /^INV-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  assert.match(invite.code, /^INV-[A-Z2-9]{4}$/);
   const r1 = await redeemInviteCode(invite.code);
   assert.equal(r1.valid, true);
   const r2 = await redeemInviteCode(invite.code);
@@ -87,6 +87,10 @@ export async function main() {
   assert.equal(revoked?.revoked, true);
   const r3 = await redeemInviteCode(invite.code);
   assert.equal(r3.valid, false, "Revoked invite code must be rejected");
+  const multi = await createInviteCode({ label: "Normalized Client", maxUses: 3, expiresInDays: 7 });
+  assert.equal((await redeemInviteCode("INV-" + multi.code)).valid, true);
+  assert.equal((await redeemInviteCode(multi.code.slice(4).toLowerCase())).valid, true);
+  assert.equal((await redeemInviteCode("INV-")).valid, false);
 
   // 5. Deterministic scoring
   const sampleTarget = {

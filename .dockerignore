@@ -1,6 +1,7 @@
 .git
 .gitignore
 .next
+.next-dev
 .env
 .env.*
 data

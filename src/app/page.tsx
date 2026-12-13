@@ -38,6 +38,14 @@ const STEP_LABELS: Record<Exclude<ProgressStepId, "complete" | "error">, string>
   ai_scoring: "Industry Classification, ICP & Diagnostic Score",
 };
 
+function formatAccessCodeInput(value: string) {
+  const trimmedStart = value.replace(/^\s+/, "");
+  if (/^inv-/i.test(trimmedStart)) {
+    return "INV-" + trimmedStart.replace(/^(?:inv-\s*)+/i, "").toUpperCase();
+  }
+  return trimmedStart;
+}
+
 export default function HomePage() {
   const router = useRouter();
   const scanController = useRef<AbortController | null>(null);
@@ -45,7 +53,7 @@ export default function HomePage() {
   const [authChecked, setAuthChecked] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [aiMode, setAiMode] = useState<"gemini" | "deterministic">("deterministic");
-  const [accessCode, setAccessCode] = useState("");
+  const [accessCode, setAccessCode] = useState("INV-");
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
 
@@ -96,12 +104,17 @@ export default function HomePage() {
   async function handleUnlock(e: React.FormEvent) {
     e.preventDefault();
     setAuthError("");
+    const trimmedCode = accessCode.trim();
+    if (!trimmedCode || trimmedCode.toUpperCase() === "INV-") {
+      setAuthError("Please enter your invite code.");
+      return;
+    }
     setAuthLoading(true);
     try {
       const res = await fetch("/api/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: accessCode }),
+        body: JSON.stringify({ code: trimmedCode }),
       });
       const data = (await res.json()) as { authenticated?: boolean; error?: string };
       if (!res.ok || !data.authenticated) {
@@ -109,7 +122,7 @@ export default function HomePage() {
         return;
       }
       setAuthenticated(true);
-      setAccessCode("");
+      setAccessCode("INV-");
       await loadReports();
     } catch {
       setAuthError("Could not reach authentication endpoint.");
@@ -128,6 +141,7 @@ export default function HomePage() {
     setScanError("");
     setScanning(false);
     setAuthenticated(false);
+    setAccessCode("INV-");
     setRecentReports([]);
   }
 
@@ -278,7 +292,7 @@ export default function HomePage() {
               <div>
                 <h2 className="text-base font-semibold text-[#181C1B]">Invite Code Required</h2>
                 <p className="text-xs text-[#555E5B]">
-                  Enter your private invite code (e.g. INV-XXXX-XXXX) to open your private workspace.
+                  Enter your private invite code (e.g. INV-XXXX) to open your private workspace.
                 </p>
               </div>
             </div>
@@ -293,11 +307,16 @@ export default function HomePage() {
                 </label>
                 <input
                   id="access-code"
-                  type="password"
+                  type="text"
                   value={accessCode}
-                  onChange={(e) => setAccessCode(e.target.value)}
-                  placeholder="INV-XXXX-XXXX"
+                  onChange={(e) => setAccessCode(formatAccessCodeInput(e.target.value))}
+                  onFocus={(e) => {
+                    if (e.currentTarget.value === "INV-") e.currentTarget.setSelectionRange(4, 4);
+                  }}
+                  placeholder="INV-XXXX"
                   autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
                   required
                   className="w-full rounded-xl border border-[#DCD9CF] bg-[#F5F4F0]/50 px-4 py-2.5 font-mono text-sm tracking-wider text-[#181C1B] placeholder:text-[#555E5B]/50 focus:border-[#143D32] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#143D32]/15"
                 />

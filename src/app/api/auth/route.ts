@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as { code?: string };
     const rawCode = (body?.code || "").trim();
-    if (!rawCode) {
+    if (!rawCode || rawCode.toUpperCase() === "INV-") {
       return NextResponse.json({ authenticated: false, error: "Please enter your invite code." }, { status: 400 });
     }
 
