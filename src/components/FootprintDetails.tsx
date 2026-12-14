@@ -54,19 +54,26 @@ export function FootprintDetails({ report }: { report: FullReport }) {
           </div>
 
           <div className="rounded-xl border border-slate-200 p-4">
-            <h3 className="font-semibold text-slate-900">MarTech &amp; Paid GTM Stack</h3>
+            <h3 className="font-semibold text-slate-900">MarTech, ABM &amp; Paid GTM Stack</h3>
             <dl className="mt-2 space-y-2 text-slate-600">
               <div>
                 <dt className="font-medium text-slate-700">CRM / Automation</dt>
                 <dd>{fp.martech.crmAndMap.join(", ") || "None detected"}</dd>
               </div>
               <div>
-                <dt className="font-medium text-slate-700">Analytics</dt>
-                <dd>{fp.martech.analytics.join(", ") || "None detected"}</dd>
+                <dt className="font-medium text-slate-700">ABM &amp; Visitor Deanonymization</dt>
+                <dd>{fp.martech.abmAndIntent?.join(", ") || "None detected"}</dd>
               </div>
               <div>
-                <dt className="font-medium text-slate-700">Ad Pixels</dt>
+                <dt className="font-medium text-slate-700">Ad &amp; Retargeting Pixels</dt>
                 <dd>{fp.martech.adPixels.join(", ") || "None detected"}</dd>
+              </div>
+              <div>
+                <dt className="font-medium text-slate-700">Analytics &amp; Consent</dt>
+                <dd>
+                  {[...fp.martech.analytics, ...(fp.martech.consentAndCompliance || [])].join(", ") ||
+                    "None detected"}
+                </dd>
               </div>
               <div>
                 <dt className="font-medium text-slate-700">Hosting / CMS</dt>

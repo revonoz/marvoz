@@ -190,6 +190,80 @@ export function fingerprintDnsStack(mxRecords: string[], txtRecords: string[]): 
   return found;
 }
 
+const DKIM_SELECTORS = [
+  "google",
+  "selector1",
+  "selector2",
+  "k1",
+  "k2",
+  "k3",
+  "s1",
+  "s2",
+  "default",
+  "hs1",
+  "hs2",
+  "m1",
+  "pm",
+  "smtpapi",
+  "em",
+  "dkim",
+  "mail",
+  "protonmail",
+  "zendesk1",
+];
+
+export function parseSpfPosture(spfRecord: string): {
+  lookupCount: number;
+  strictness: NonNullable<SecurityResult["emailDeliverability"]["spfStrictness"]>;
+} {
+  const trimmed = spfRecord.trim();
+  if (!trimmed || !/^v=spf1\b/i.test(trimmed)) {
+    return { lookupCount: 0, strictness: "missing" };
+  }
+  const tokens = trimmed.split(/\s+/).slice(1);
+  let lookupCount = 0;
+  let strictness: NonNullable<SecurityResult["emailDeliverability"]["spfStrictness"]> = "neutral";
+  for (const raw of tokens) {
+    const token = raw.toLowerCase();
+    // RFC 7208 mechanisms/modifiers that trigger DNS lookups (limit is 10)
+    if (
+      /^[+?~-]?(?:include:|a(?::|\/|$)|mx(?::|\/|$)|ptr(?::|$)|exists:)/.test(token) ||
+      /^redirect=/.test(token)
+    ) {
+      lookupCount += 1;
+    }
+    if (token === "-all") strictness = "strict";
+    else if (token === "~all") strictness = "softfail";
+    else if (token === "?all") strictness = "neutral";
+    else if (token === "+all" || token === "all") strictness = "permissive";
+  }
+  if (lookupCount > 10) {
+    return { lookupCount, strictness: "invalid" };
+  }
+  return { lookupCount, strictness };
+}
+
+export function parseDmarcDetails(dmarcRecord: string): {
+  policy: SecurityResult["emailDeliverability"]["dmarcPolicy"];
+  hasReporting: boolean;
+  pct: number | null;
+  subdomainPolicy?: string;
+} {
+  if (!dmarcRecord || !/^v=dmarc1\b/i.test(dmarcRecord.trim())) {
+    return { policy: "missing", hasReporting: false, pct: null };
+  }
+  const policyMatch = dmarcRecord.match(/(?:^|;\s*)p\s*=\s*(none|quarantine|reject)\b/i);
+  const spMatch = dmarcRecord.match(/(?:^|;\s*)sp\s*=\s*(none|quarantine|reject)\b/i);
+  const pctMatch = dmarcRecord.match(/(?:^|;\s*)pct\s*=\s*(\d{1,3})\b/i);
+  const hasReporting = /(?:^|;\s*)rua\s*=\s*mailto:/i.test(dmarcRecord);
+  return {
+    policy: policyMatch ? (policyMatch[1].toLowerCase() as "none" | "quarantine" | "reject") : "none",
+    hasReporting,
+    pct: pctMatch ? Math.min(100, Math.max(0, Number(pctMatch[1]))) : null,
+    subdomainPolicy: spMatch ? spMatch[1].toLowerCase() : undefined,
+  };
+}
+
 export async function analyzeSecurity(
   target: ResolvedTarget,
   responseHeaders?: Headers,
@@ -197,14 +271,16 @@ export async function analyzeSecurity(
 ): Promise<SecurityResult> {
   const isHttps = (finalUrl || target.url).toLowerCase().startsWith("https://");
 
-  const [tlsResult, redirectsToHttps, mxRes, txtRes, dmarcRes, dkimRes] = await Promise.all([
+  const [tlsResult, redirectsToHttps, mxRes, txtRes, dmarcRes, mtaStsRes, bimiRes, dkimRes] = await Promise.all([
     checkTlsCert(target.domain),
     checkHttpToHttpsRedirect(target.domain),
     dns.resolveMx(target.rootDomain).catch(() => []),
     dns.resolveTxt(target.rootDomain).catch(() => []),
     dns.resolveTxt(`_dmarc.${target.rootDomain}`).catch(() => []),
+    dns.resolveTxt(`_mta-sts.${target.rootDomain}`).catch(() => []),
+    dns.resolveTxt(`default._bimi.${target.rootDomain}`).catch(() => []),
     Promise.all(
-      ["google", "selector1", "selector2", "k1", "s1", "default"].map(async (sel) => {
+      DKIM_SELECTORS.map(async (sel) => {
         try {
           const recs = await dns.resolveTxt(`${sel}._domainkey.${target.rootDomain}`);
           const joined = recs.map((r) => r.join("")).join(" ");
@@ -254,16 +330,14 @@ export async function analyzeSecurity(
 
   const flatTxt = txtRes.map((chunks) => chunks.join(""));
   const spfRecord = flatTxt.find((t) => t.toLowerCase().startsWith("v=spf1")) || "";
+  const spfParsed = parseSpfPosture(spfRecord);
 
   const flatDmarc = dmarcRes.map((chunks) => chunks.join(""));
   const dmarcRecord = flatDmarc.find((t) => t.toLowerCase().startsWith("v=dmarc1")) || "";
-  let dmarcPolicy: SecurityResult["emailDeliverability"]["dmarcPolicy"] = "missing";
-  if (dmarcRecord) {
-    const match = dmarcRecord.match(/\bp\s*=\s*(none|quarantine|reject)/i);
-    if (match) {
-      dmarcPolicy = match[1].toLowerCase() as "none" | "quarantine" | "reject";
-    }
-  }
+  const dmarcParsed = parseDmarcDetails(dmarcRecord);
+
+  const hasMtaSts = mtaStsRes.map((c) => c.join("")).some((t) => /^v=stsv1\b/i.test(t.trim()));
+  const hasBimi = bimiRes.map((c) => c.join("")).some((t) => /^v=bimi1\b/i.test(t.trim()));
 
   const dkimSelectorsFound = dkimRes.filter(Boolean) as string[];
   const dnsTechStack = fingerprintDnsStack(mxRecords, flatTxt);
@@ -278,10 +352,17 @@ export async function analyzeSecurity(
       mxProvider,
       hasSpf: Boolean(spfRecord),
       spfRecord,
+      spfLookupCount: spfParsed.lookupCount,
+      spfStrictness: spfParsed.strictness,
       hasDmarc: Boolean(dmarcRecord),
       dmarcRecord,
-      dmarcPolicy,
+      dmarcPolicy: dmarcParsed.policy,
+      dmarcHasReporting: dmarcParsed.hasReporting,
+      dmarcPct: dmarcParsed.pct,
+      dmarcSubdomainPolicy: dmarcParsed.subdomainPolicy,
       dkimSelectorsFound,
+      hasMtaSts,
+      hasBimi,
     },
     dnsTechStack,
   };

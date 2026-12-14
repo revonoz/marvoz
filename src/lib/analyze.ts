@@ -7,7 +7,12 @@ import { analyzeDigitalFootprint } from "./analyzers/digitalFootprint";
 import { analyzeSecurity } from "./analyzers/security";
 import { analyzeSocialFootprint } from "./analyzers/socialFootprint";
 import { siteCrawl } from "./siteCrawl";
-import { analyzeWebsiteInfo, type FetchedPage, hasHomepageEvidence } from "./analyzers/websiteInfo";
+import {
+  analyzeWebsiteInfo,
+  extractBrandNameFromHtml,
+  type FetchedPage,
+  hasHomepageEvidence,
+} from "./analyzers/websiteInfo";
 import { resolveSocial } from "./analyzers/socialDiscovery";
 import { analyzeWebResearch } from "./analyzers/webResearch";
 import { collectEvidence } from "./evidence";
@@ -59,6 +64,9 @@ async function competitor(input: string, source?: string): Promise<CompetitorSum
     const crawl = siteCrawl(target.url);
     const page = await crawl.homepage(8000);
     if (!hasHomepageEvidence(page)) throw Error("Unavailable");
+    if (!target.resolvedFromName) {
+      target.companyName = extractBrandNameFromHtml(page.html, target.companyName, target.rootDomain);
+    }
     const facts = await inspect(target, page, crawl.page);
     facts.socialFootprint = await resolveSocial(target, facts.websiteInfo, facts.socialFootprint);
     const score = buildDeterministicScoring(target, facts);
@@ -75,6 +83,28 @@ async function competitor(input: string, source?: string): Promise<CompetitorSum
       highlights: score.topStrengths.slice(0, 3),
       socialUnverified: !score.categories.socialFootprint.weight,
       ageUnverified: !score.categories.digitalAge.weight,
+      capabilities: {
+        selfServeBooking:
+          facts.websiteInfo.funnel.bookingTools.length > 0 ||
+          facts.websiteInfo.funnel.hasTrialCta ||
+          (facts.websiteInfo.funnel.interactiveDemoTools?.length || 0) > 0,
+        publicPricing: facts.websiteInfo.funnel.hasPublicPricing,
+        buyerProof:
+          facts.websiteInfo.trust.hasCaseStudies ||
+          facts.websiteInfo.trust.hasCustomerLogos ||
+          facts.websiteInfo.trust.hasTestimonials,
+        enforcedDmarc:
+          facts.security.emailDeliverability.dmarcPolicy === "reject" ||
+          facts.security.emailDeliverability.dmarcPolicy === "quarantine",
+        abmOrAdPixels:
+          facts.digitalFootprint.martech.adPixels.length > 0 ||
+          (facts.digitalFootprint.martech.abmAndIntent?.length || 0) > 0,
+        activeContent: facts.digitalFootprint.contentVelocity?.status === "Active (<30d)",
+        aiCrawlerReady:
+          facts.digitalFootprint.hasLlmsTxt ||
+          (facts.digitalFootprint.aiCrawlers.length > 0 &&
+            facts.digitalFootprint.aiCrawlers.every((c) => c.allowed)),
+      },
       discoverySource: source,
     };
   } catch {
@@ -104,6 +134,9 @@ export async function analyze(input: AnalysisRequest, owner: string, invite: str
         (page.status ? " (HTTP " + page.status + ")" : "") +
         ". Check the domain or retry later.",
     );
+  if (!target.resolvedFromName) {
+    target.companyName = extractBrandNameFromHtml(page.html, target.companyName, target.rootDomain);
+  }
   stage("b2b_check", "done", "Public homepage found. B2B fit is evaluated from content.");
   const manual = [...new Set((input.competitors || []).map((t) => t.trim()).filter(Boolean))].slice(0, 2);
   const compare = manual.length > 0 || input.discover;

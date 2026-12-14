@@ -58,6 +58,7 @@ export interface BrokenLinkSample {
 
 export interface WebsiteInfoResult {
   contentSource?: "direct" | "firecrawl";
+  brandName?: string;
   reachable: boolean;
   statusCode: number | null;
   finalUrl: string;
@@ -90,6 +91,10 @@ export interface WebsiteInfoResult {
     chatTools: string[];
     formCount: number;
     maxFormFields: number;
+    embeddedFormTools?: string[];
+    interactiveDemoTools?: string[];
+    ctaIntentTier?: "High-Intent" | "Consultative" | "Passive" | "Missing";
+    frictionLevel?: "Low" | "Moderate" | "High";
   };
   trust: {
     hasCaseStudies: boolean;
@@ -102,6 +107,7 @@ export interface WebsiteInfoResult {
   growth: {
     careersPageExists: boolean;
     atsTools: string[];
+    hiringFocus?: "GTM & Sales" | "Engineering & Product" | "Balanced" | "Unverified";
   };
 }
 
@@ -130,10 +136,17 @@ export interface SecurityResult {
     mxProvider: string;
     hasSpf: boolean;
     spfRecord: string;
+    spfLookupCount?: number;
+    spfStrictness?: "strict" | "softfail" | "neutral" | "permissive" | "invalid" | "missing";
     hasDmarc: boolean;
     dmarcRecord: string;
     dmarcPolicy: "none" | "quarantine" | "reject" | "missing";
+    dmarcHasReporting?: boolean;
+    dmarcPct?: number | null;
+    dmarcSubdomainPolicy?: string;
     dkimSelectorsFound: string[];
+    hasMtaSts?: boolean;
+    hasBimi?: boolean;
   };
   dnsTechStack?: string[];
   error?: string;
@@ -172,6 +185,14 @@ export interface DigitalFootprintResult {
     adPixels: string[];
     hostingCdn: string[];
     cmsAndFramework: string[];
+    abmAndIntent?: string[];
+    consentAndCompliance?: string[];
+  };
+  aiReadiness?: {
+    ssrReadable: boolean;
+    hasEntityGraph: boolean;
+    allowedBotsCount: number;
+    totalBotsChecked: number;
   };
   subdomains: SubdomainProbe[];
   ctSubdomains?: string[];
@@ -190,6 +211,13 @@ export interface SocialProfile {
   note: string;
 }
 
+export interface MarketAuthorityProfile {
+  platform: string;
+  url: string;
+  title: string;
+  ratingOrDetail?: string;
+}
+
 export interface SocialFootprintResult {
   profiles: SocialProfile[];
   detectedCount: number;
@@ -199,6 +227,21 @@ export interface SocialFootprintResult {
   checkedAt?: string;
   handleConsistency: "consistent" | "mixed" | "insufficient_data";
   notes: string[];
+  linkedInSnippet?: {
+    followers?: string;
+    summary?: string;
+  };
+  githubOrg?: {
+    publicRepos: number;
+    followers?: number;
+    blogDomainVerified: boolean;
+  };
+  founderLedSignal?: {
+    detected: boolean;
+    leaderName?: string;
+    leaderUrl?: string;
+  };
+  reviewDirectories?: MarketAuthorityProfile[];
 }
 
 export interface DigitalAgeResult {
@@ -363,7 +406,34 @@ export interface PositioningAudit {
   jargonFlags: string[];
 }
 
+export interface GtmDimensionScore {
+  score: number;
+  grade: Grade;
+  verdict: "Strong" | "Developing" | "Needs Attention";
+  summary: string;
+  signals: string[];
+}
+
+export interface GtmMotionReadiness {
+  primaryMotion: string;
+  inboundCapture: GtmDimensionScore;
+  outboundAbm: GtmDimensionScore;
+  socialAuthority: GtmDimensionScore;
+  aiSearchGeo: GtmDimensionScore;
+}
+
+export interface CompetitorCapabilities {
+  selfServeBooking: boolean;
+  publicPricing: boolean;
+  buyerProof: boolean;
+  enforcedDmarc: boolean;
+  abmOrAdPixels: boolean;
+  activeContent: boolean;
+  aiCrawlerReady: boolean;
+}
+
 export interface AiScoringResult {
+  gtmReadiness?: GtmMotionReadiness;
   mode: "gemini" | "deterministic";
   modelUsed: string;
   isB2B: boolean;
@@ -396,6 +466,7 @@ export interface CompetitorSummary {
   discoverySource?: string;
   ageUnverified?: boolean;
   socialUnverified?: boolean;
+  capabilities?: CompetitorCapabilities;
   error?: string;
 }
 

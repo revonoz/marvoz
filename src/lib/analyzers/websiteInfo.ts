@@ -107,6 +107,93 @@ async function probePath(baseUrl: string, path: string): Promise<KeyPageProbe> {
   }
 }
 
+export function extractBrandNameFromHtml(html: string, fallbackName: string, rootDomain: string): string {
+  if (!html) return fallbackName;
+  const $ = cheerio.load(html);
+  const stem = rootDomain.split(".")[0].toLowerCase().replace(/[^a-z0-9]/g, "");
+  const clean = (raw: unknown) =>
+    typeof raw === "string"
+      ? raw
+          .replace(/\s+/g, " ")
+          .replace(/\s*(?:©|®|™|\b(?:all rights reserved|inc\.?|llc|ltd\.?|pvt\.?\s*ltd\.?|gmbh|corp\.?))\s*$/gi, "")
+          .trim()
+      : "";
+  const plausible = (candidate: string) => {
+    if (candidate.length < 2 || candidate.length > 48) return false;
+    if (/^(home|welcome|index|official site|official website|untitled|page not found|just a moment)$/i.test(candidate))
+      return false;
+    if (candidate.split(/\s+/).length > 5) return false;
+    return true;
+  };
+
+  // 1. JSON-LD Organization / WebSite name
+  let jsonLdBrand = "";
+  $('script[type="application/ld+json"]').each((_, el) => {
+    if (jsonLdBrand) return;
+    try {
+      const parsed = JSON.parse($(el).text().trim());
+      const visit = (node: unknown) => {
+        if (!node || typeof node !== "object" || jsonLdBrand) return;
+        if (Array.isArray(node)) {
+          node.forEach(visit);
+          return;
+        }
+        const rec = node as Record<string, unknown>;
+        const types = [rec["@type"]].flat().map((t) => String(t || ""));
+        if (
+          types.some((t) => /^(Organization|Corporation|LocalBusiness|SoftwareApplication|WebSite)$/i.test(t)) &&
+          typeof rec.name === "string"
+        ) {
+          const name = clean(rec.name);
+          if (plausible(name)) jsonLdBrand = name;
+        }
+        if (Array.isArray(rec["@graph"])) rec["@graph"].forEach(visit);
+      };
+      visit(parsed);
+    } catch {
+      // ignore malformed JSON-LD
+    }
+  });
+  if (jsonLdBrand) return jsonLdBrand;
+
+  // 2. OpenGraph site_name or application-name
+  for (const raw of [
+    $('meta[property="og:site_name"]').attr("content"),
+    $('meta[name="application-name"]').attr("content"),
+    $('meta[name="apple-mobile-web-app-title"]').attr("content"),
+  ]) {
+    const candidate = clean(raw);
+    if (plausible(candidate)) return candidate;
+  }
+
+  // 3. Title tag segment matching domain stem
+  const titleText = $("title").first().text().replace(/\s+/g, " ").trim();
+  if (titleText) {
+    const segments = titleText
+      .split(/\s+(?:[|—–·•]|-\s|\s-)\s+|\s*[|—–]\s*/)
+      .map((s) => clean(s))
+      .filter(plausible);
+    const matching = segments.find((s) => stem.length >= 2 && s.toLowerCase().replace(/[^a-z0-9]/g, "").includes(stem));
+    if (matching) return matching;
+  }
+
+  // 4. Footer copyright brand
+  const footerText = $("footer").text().replace(/\s+/g, " ");
+  const copyMatch = footerText.match(/(?:©|copyright)\s*(?:20\d{2}\s*[-–]?\s*)?(?:20\d{2}\s+)?([A-Z][A-Za-z0-9&.\- ]{1,40}?)(?:\.|,|\||all rights|\s{2,}|$)/i);
+  if (copyMatch) {
+    const candidate = clean(copyMatch[1]);
+    if (
+      plausible(candidate) &&
+      stem.length >= 2 &&
+      candidate.toLowerCase().replace(/[^a-z0-9]/g, "").includes(stem)
+    ) {
+      return candidate;
+    }
+  }
+
+  return fallbackName;
+}
+
 export function hasHomepageEvidence(page: FetchedPage, parsed?: cheerio.CheerioAPI) {
   if (!page.ok || page.status === null || page.status >= 400 || !page.html.trim()) return false;
   const type = page.headers.get("content-type");
@@ -170,6 +257,10 @@ export async function analyzeWebsiteInfo(
       chatTools: [],
       formCount: 0,
       maxFormFields: 0,
+      embeddedFormTools: [],
+      interactiveDemoTools: [],
+      ctaIntentTier: "Missing",
+      frictionLevel: "High",
     },
     trust: {
       hasCaseStudies: false,
@@ -197,6 +288,7 @@ export async function analyzeWebsiteInfo(
   }
 
   const rawHtmlLower = page.html.toLowerCase();
+  const brandName = extractBrandNameFromHtml(page.html, target.companyName, target.rootDomain);
 
   const title = $("title").first().text().replace(/\s+/g, " ").trim();
   const metaDescription = ($('meta[name="description"]').attr("content") || "").trim();
@@ -242,38 +334,60 @@ export async function analyzeWebsiteInfo(
   });
   const altCoveragePct = totalImages > 0 ? Math.round((imagesWithAlt / totalImages) * 100) : 100;
 
-  // Key B2B pages
-  const keyPaths = [
-    "/pricing",
-    "/about",
-    "/solutions",
-    "/services",
-    "/products",
-    "/security",
-    "/contact",
-    "/case-studies",
-    "/customers",
-    "/careers",
+  // Navigation-aware key B2B pages: inspect real same-origin links first, then probe missing canonical paths
+  const NAV_SYNONYMS: Array<{ canonical: string; regex: RegExp }> = [
+    { canonical: "/pricing", regex: /^\/(pricing|plans|packages)\/?$/i },
+    { canonical: "/about", regex: /^\/(about(?:-us)?|company|who-we-are|our-story)\/?$/i },
+    { canonical: "/solutions", regex: /^\/(solutions|industries|use-cases|capabilities)\/?$/i },
+    { canonical: "/services", regex: /^\/(services|what-we-do|offerings|expertise)\/?$/i },
+    { canonical: "/products", regex: /^\/(products?|platform|hardware|modules)\/?$/i },
+    { canonical: "/security", regex: /^\/(security|trust|trust-center|compliance|privacy-and-security)\/?$/i },
+    { canonical: "/contact", regex: /^\/(contact(?:-us)?|get-in-touch|book-a-demo|demo|request-quote|rfq|inquire)\/?$/i },
+    { canonical: "/case-studies", regex: /^\/(case-studies|work|our-work|portfolio|projects|success-stories)\/?$/i },
+    { canonical: "/customers", regex: /^\/(customers|clients|testimonials|partners)\/?$/i },
+    { canonical: "/careers", regex: /^\/(careers|jobs|join-us|we-are-hiring)\/?$/i },
   ];
-  const keyPages = await Promise.all(keyPaths.map((p) => probe(page.finalUrl, p)));
+
+  const navMatchedUrls = new Map<string, string>();
+  const linkedPages = new Map<string, string>();
+  let pageOrigin = "";
+  try {
+    pageOrigin = new URL(page.finalUrl).origin;
+  } catch {
+    pageOrigin = target.url;
+  }
+  $("a[href]").each((_, el) => {
+    try {
+      const rawHref = ($(el).attr("href") || "").trim();
+      if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("mailto:") || rawHref.startsWith("tel:")) return;
+      const link = new URL(rawHref, page.finalUrl);
+      if (link.origin !== pageOrigin) return;
+      for (const spec of NAV_SYNONYMS) {
+        if (!navMatchedUrls.has(spec.canonical) && spec.regex.test(link.pathname)) {
+          const full = link.origin + link.pathname;
+          navMatchedUrls.set(spec.canonical, full);
+          linkedPages.set(spec.canonical, full);
+        }
+      }
+    } catch {
+      /* Ignore malformed links. */
+    }
+  });
+
+  const keyPaths = NAV_SYNONYMS.map((s) => s.canonical);
+  const keyPages = await Promise.all(
+    keyPaths.map(async (p): Promise<KeyPageProbe> => {
+      const navUrl = navMatchedUrls.get(p);
+      if (navUrl) {
+        return { path: p, url: navUrl, exists: true, status: 200 };
+      }
+      return probe(page.finalUrl, p);
+    }),
+  );
 
   // Fetch descriptive text from first available company/offering page to understand industry & niche
   let aboutPageText = "";
   const descriptiveCandidates = ["/about", "/solutions", "/services", "/products"];
-  // Prefer real navigation paths (e.g. /about-us/) over guessed slugs.
-  const linkedPages = new Map<string, string>();
-  if (page.source === "firecrawl") {
-    $("a[href]").each((_, el) => {
-      try {
-        const link = new URL($(el).attr("href")!, page.finalUrl);
-        if (link.origin !== new URL(page.finalUrl).origin) return;
-        const name = link.pathname.match(/^\/(about(?:-us)?|solutions|services|products)\/?$/i)?.[1];
-        if (name) linkedPages.set("/" + name.toLowerCase().replace("-us", ""), link.origin + link.pathname);
-      } catch {
-        /* Ignore malformed links. */
-      }
-    });
-  }
   for (const path of descriptiveCandidates) {
     const match = keyPages.find((p) => p.path === path && p.exists);
     const url = linkedPages.get(path) ?? match?.url;
@@ -379,13 +493,65 @@ export async function analyzeWebsiteInfo(
   }
   if (rawHtmlLower.includes("qualified.com")) chatTools.push("Qualified");
 
+  if (rawHtmlLower.includes("oncehub.com") || rawHtmlLower.includes("scheduleonce")) bookingTools.push("OnceHub");
+  if (rawHtmlLower.includes("acuityscheduling.com")) bookingTools.push("Acuity Scheduling");
+  if (rawHtmlLower.includes("tidycal.com")) bookingTools.push("TidyCal");
+  if (rawHtmlLower.includes("default.com")) bookingTools.push("Default");
+
+  if (rawHtmlLower.includes("tidio.co")) chatTools.push("Tidio");
+  if (rawHtmlLower.includes("livechatinc.com")) chatTools.push("LiveChat");
+  if (rawHtmlLower.includes("freshchat") || rawHtmlLower.includes("wchat.freshchat.com")) chatTools.push("Freshchat");
+  if (rawHtmlLower.includes("tawk.to")) chatTools.push("Tawk.to");
+
+  // JS-embedded lead-capture form builders (often render without static <form> tags)
+  const embeddedFormTools: string[] = [];
+  if (rawHtmlLower.includes("hbspt.forms.create") || rawHtmlLower.includes("js.hsforms.net") || rawHtmlLower.includes("hs-form"))
+    embeddedFormTools.push("HubSpot Forms");
+  if (rawHtmlLower.includes("mktoforms2") || rawHtmlLower.includes("mktoform"))
+    embeddedFormTools.push("Marketo Forms");
+  if (rawHtmlLower.includes("go.pardot.com") || rawHtmlLower.includes("pardotform"))
+    embeddedFormTools.push("Pardot Forms");
+  if (rawHtmlLower.includes("typeform.com")) embeddedFormTools.push("Typeform");
+  if (rawHtmlLower.includes("tally.so")) embeddedFormTools.push("Tally");
+  if (rawHtmlLower.includes("fillout.com")) embeddedFormTools.push("Fillout");
+  if (rawHtmlLower.includes("jotform.com")) embeddedFormTools.push("Jotform");
+  if (rawHtmlLower.includes("paperform.co")) embeddedFormTools.push("Paperform");
+  if (rawHtmlLower.includes("feathery.io")) embeddedFormTools.push("Feathery");
+
+  // Self-serve interactive product tour / sandbox tools
+  const interactiveDemoTools: string[] = [];
+  if (rawHtmlLower.includes("navattic.com")) interactiveDemoTools.push("Navattic");
+  if (rawHtmlLower.includes("storylane.io")) interactiveDemoTools.push("Storylane");
+  if (rawHtmlLower.includes("arcade.software")) interactiveDemoTools.push("Arcade");
+  if (rawHtmlLower.includes("supademo.com")) interactiveDemoTools.push("Supademo");
+  if (rawHtmlLower.includes("walnut.io") || rawHtmlLower.includes("onwalnut.com")) interactiveDemoTools.push("Walnut");
+  if (rawHtmlLower.includes("consensus.app") || rawHtmlLower.includes("goconsensus.com"))
+    interactiveDemoTools.push("Consensus");
+  if (rawHtmlLower.includes("tourial.com")) interactiveDemoTools.push("Tourial");
+
   const forms = $("form");
-  const formCount = forms.length;
+  const formCount = forms.length + (forms.length === 0 && embeddedFormTools.length > 0 ? 1 : 0);
   let maxFormFields = 0;
   forms.each((_, form) => {
     const count = $(form).find('input:not([type="hidden"]):not([type="submit"]), select, textarea').length;
     if (count > maxFormFields) maxFormFields = count;
   });
+
+  const ctaIntentTier: NonNullable<WebsiteInfoResult["funnel"]["ctaIntentTier"]> =
+    hasDemoCta || hasTrialCta || interactiveDemoTools.length > 0
+      ? "High-Intent"
+      : hasContactCta
+        ? "Consultative"
+        : primaryCtas.length > 0
+          ? "Passive"
+          : "Missing";
+
+  const frictionLevel: NonNullable<WebsiteInfoResult["funnel"]["frictionLevel"]> =
+    (bookingTools.length > 0 || hasTrialCta || interactiveDemoTools.length > 0) && maxFormFields <= 5
+      ? "Low"
+      : maxFormFields > 6 || (!hasDemoCta && !hasTrialCta && !hasContactCta)
+        ? "High"
+        : "Moderate";
 
   // Trust & Social Proof detection
   const bodyLower = bodyText.toLowerCase();
@@ -402,6 +568,8 @@ export async function analyzeWebsiteInfo(
   if (/trustpilot\.com|trustpilot/i.test(rawHtmlLower)) reviewBadges.push("Trustpilot");
   if (/trustradius\.com|trustradius/i.test(rawHtmlLower)) reviewBadges.push("TrustRadius");
   if (/gartner/i.test(bodyLower)) reviewBadges.push("Gartner");
+  if (/clutch\.co|reviewed on clutch/i.test(rawHtmlLower)) reviewBadges.push("Clutch");
+  if (/forrester/i.test(bodyLower)) reviewBadges.push("Forrester");
 
   const complianceMarkers: string[] = [];
   const combinedCertText = `${bodyLower}\n${aboutPageText.toLowerCase()}`;
@@ -444,10 +612,32 @@ export async function analyzeWebsiteInfo(
   if (rawHtmlLower.includes("bamboohr.com")) atsTools.push("BambooHR");
   if (rawHtmlLower.includes("smartrecruiters.com")) atsTools.push("SmartRecruiters");
   if (rawHtmlLower.includes("myworkdayjobs.com")) atsTools.push("Workday");
+  if (rawHtmlLower.includes("rippling-ats") || rawHtmlLower.includes("ats.rippling.com")) atsTools.push("Rippling ATS");
+  if (rawHtmlLower.includes("teamtailor.com")) atsTools.push("Teamtailor");
+  if (rawHtmlLower.includes("recruitee.com")) atsTools.push("Recruitee");
+
+  let hiringFocus: NonNullable<WebsiteInfoResult["growth"]["hiringFocus"]> = "Unverified";
+  if (careersPageExists || atsTools.length > 0) {
+    const gtmRoleMatch = /\b(account executive|sdr|bdr|sales development|enterprise sales|revenue operations|revops|demand gen|growth marketing|customer success)\b/i.test(
+      bodyLower,
+    );
+    const engRoleMatch = /\b(software engineer|firmware engineer|hardware engineer|machine learning|product manager|devops|backend|frontend)\b/i.test(
+      bodyLower,
+    );
+    hiringFocus =
+      gtmRoleMatch && engRoleMatch
+        ? "Balanced"
+        : gtmRoleMatch
+          ? "GTM & Sales"
+          : engRoleMatch
+            ? "Engineering & Product"
+            : "Unverified";
+  }
 
   return {
     reachable: true,
     contentSource: page.source ?? "direct",
+    brandName,
     statusCode: page.status,
     finalUrl: page.finalUrl,
     error: page.error,
@@ -479,6 +669,10 @@ export async function analyzeWebsiteInfo(
       chatTools,
       formCount,
       maxFormFields,
+      embeddedFormTools,
+      interactiveDemoTools,
+      ctaIntentTier,
+      frictionLevel,
     },
     trust: {
       hasCaseStudies,
@@ -491,6 +685,7 @@ export async function analyzeWebsiteInfo(
     growth: {
       careersPageExists,
       atsTools,
+      hiringFocus,
     },
   };
 }

@@ -137,8 +137,65 @@ export async function analyzeSocialFootprint(
   >();
 
   const pages = new Map<string, string>();
+  function recordSocialHref(rawHref: string, sourceUrl: string | undefined, inChrome: boolean) {
+    const href = (rawHref.startsWith("//") ? "https:" + rawHref : rawHref).split(/[?#]/)[0];
+    if (!/^https?:\/\//i.test(href)) return;
+
+    for (const matcher of PLATFORM_MATCHERS) {
+      if (
+        found.has(matcher.platform) ||
+        (sourceUrl !== homepage && matcher.platform !== "LinkedIn" && matcher.platform !== "Instagram")
+      )
+        continue;
+      if (matcher.platform === "Instagram" && sourceUrl !== homepage && !inChrome) continue;
+      if (matcher.regex.test(href)) {
+        try {
+          const parsed = new URL(href);
+          const handle = matcher.handleExtract(parsed).toLowerCase();
+          if (!handle || IGNORED_HANDLES.has(handle)) continue;
+          found.set(matcher.platform, {
+            sourceUrl,
+            platform: matcher.platform,
+            url: `${parsed.origin}${parsed.pathname}`.replace(/\/$/, ""),
+            handle,
+          });
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
   function scan(body: string, sourceUrl?: string) {
     const $ = cheerio.load(body);
+    // 1. Extract official Organization / WebSite JSON-LD sameAs social profiles
+    $('script[type="application/ld+json"]').each((_, el) => {
+      try {
+        const parsed = JSON.parse($(el).text().trim());
+        const visit = (node: unknown) => {
+          if (!node || typeof node !== "object") return;
+          if (Array.isArray(node)) {
+            node.forEach(visit);
+            return;
+          }
+          const rec = node as Record<string, unknown>;
+          const sameAs = rec.sameAs;
+          if (typeof sameAs === "string") {
+            recordSocialHref(sameAs.trim(), sourceUrl, true);
+          } else if (Array.isArray(sameAs)) {
+            for (const entry of sameAs) {
+              if (typeof entry === "string") recordSocialHref(entry.trim(), sourceUrl, true);
+            }
+          }
+          if (Array.isArray(rec["@graph"])) rec["@graph"].forEach(visit);
+        };
+        visit(parsed);
+      } catch {
+        // ignore malformed JSON-LD
+      }
+    });
+
+    // 2. Extract <a href> and social links
     $("a[href]").each((_, el) => {
       const raw = ($(el).attr("href") || "").trim();
       if (homepage && sourceUrl === homepage) {
@@ -158,37 +215,7 @@ export async function analyzeSocialFootprint(
           /* Invalid navigation URL */
         }
       }
-      const href = (raw.startsWith("//") ? "https:" + raw : raw).split(/[?#]/)[0];
-      if (!/^https?:\/\//i.test(href)) return;
-
-      for (const matcher of PLATFORM_MATCHERS) {
-        if (
-          found.has(matcher.platform) ||
-          (sourceUrl !== homepage && matcher.platform !== "LinkedIn" && matcher.platform !== "Instagram")
-        )
-          continue;
-        if (
-          matcher.platform === "Instagram" &&
-          sourceUrl !== homepage &&
-          !$(el).closest("footer,nav,header,[role='contentinfo']").length
-        )
-          continue;
-        if (matcher.regex.test(href)) {
-          try {
-            const parsed = new URL(href);
-            const handle = matcher.handleExtract(parsed).toLowerCase();
-            if (!handle || IGNORED_HANDLES.has(handle)) continue;
-            found.set(matcher.platform, {
-              sourceUrl,
-              platform: matcher.platform,
-              url: `${parsed.origin}${parsed.pathname}`.replace(/\/$/, ""),
-              handle,
-            });
-          } catch {
-            // ignore
-          }
-        }
-      }
+      recordSocialHref(raw, sourceUrl, Boolean($(el).closest("footer,nav,header,[role='contentinfo']").length));
     });
   }
 

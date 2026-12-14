@@ -76,6 +76,50 @@ export function HistoryDetails({ report }: { report: FullReport }) {
               </div>
             ))}
           </div>
+          {(soc.linkedInSnippet?.followers ||
+            soc.githubOrg ||
+            soc.founderLedSignal?.detected ||
+            (soc.reviewDirectories && soc.reviewDirectories.length > 0)) && (
+            <div className="mt-4 space-y-2.5 rounded-xl border border-[#DCD9CF] bg-[#F5F4F0]/60 p-3.5 text-xs">
+              <div className="font-mono text-[10px] font-medium uppercase tracking-wider text-[#6E9B87]">
+                Ecosystem &amp; Dark-Social Authority
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {soc.linkedInSnippet?.followers && (
+                  <span className="rounded-md border border-[#DCD9CF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#181C1B]">
+                    LinkedIn: {soc.linkedInSnippet.followers}
+                  </span>
+                )}
+                {soc.founderLedSignal?.detected && (
+                  <span className="rounded-md border border-[#DCD9CF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#181C1B]">
+                    Leader Voice{soc.founderLedSignal.leaderName ? `: ${soc.founderLedSignal.leaderName}` : ""}
+                  </span>
+                )}
+                {soc.githubOrg && (
+                  <span className="rounded-md border border-[#DCD9CF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#181C1B]">
+                    GitHub Org: {soc.githubOrg.publicRepos} public repos
+                    {soc.githubOrg.blogDomainVerified ? " · Domain Verified" : ""}
+                  </span>
+                )}
+              </div>
+              {soc.reviewDirectories && soc.reviewDirectories.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {soc.reviewDirectories.map((dir) => (
+                    <a
+                      key={dir.platform}
+                      href={dir.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded-full border border-[#143D32]/25 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#143D32] hover:border-[#6E9B87]"
+                    >
+                      {dir.platform}
+                      {dir.ratingOrDetail ? ` · ${dir.ratingOrDetail}` : ""}
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         <section

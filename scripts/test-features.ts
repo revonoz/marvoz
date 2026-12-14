@@ -204,6 +204,32 @@ export async function testFeatures(target: ResolvedTarget, fixture: AnalyzerBund
   );
   assert.equal(fromFooter.hasLinkedIn, true);
   assert.match(fromFooter.profiles[0].sourceUrl!, /about-us/);
+  const fromJsonLd = await analyzeSocialFootprint(
+    '<script type="application/ld+json">{"@type":"Organization","sameAs":["https://www.linkedin.com/company/distinct-slug","https://github.com/examplecorp"]}</script>',
+    target.url,
+    async (url) => response(url, ""),
+  );
+  assert.equal(fromJsonLd.hasLinkedIn, true);
+  assert.equal(fromJsonLd.profiles.find((p) => p.platform === "GitHub")?.handle, "examplecorp");
+
+  // Navigation-aware key page & embedded form / interactive demo fingerprinting
+  const navAndFunnel = await analyzeWebsiteInfo(
+    target,
+    {
+      ok: true,
+      status: 200,
+      headers: new Headers(),
+      finalUrl: target.url,
+      html: '<h1>Enterprise B2B Automation Platform</h1><nav><a href="/our-work">Work</a><a href="/trust-center">Trust</a></nav><script src="https://js.hsforms.net/forms/v2.js"></script><iframe src="https://capture.navattic.com/demo123"></iframe>',
+    },
+    async (url, path) => ({ url, path, status: 404, exists: false }),
+  );
+  assert.equal(navAndFunnel.keyPages.find((p) => p.path === "/case-studies")?.exists, true);
+  assert.equal(navAndFunnel.keyPages.find((p) => p.path === "/security")?.exists, true);
+  assert.ok(navAndFunnel.funnel.embeddedFormTools?.includes("HubSpot Forms"));
+  assert.ok(navAndFunnel.funnel.interactiveDemoTools?.includes("Navattic"));
+  assert.equal(navAndFunnel.funnel.ctaIntentTier, "High-Intent");
+  assert.equal(navAndFunnel.funnel.frictionLevel, "Low");
   const enriched = mergeDiscoveredSocialProfiles(social, {
     available: true,
     companyOverview: "Example",
@@ -536,7 +562,9 @@ export async function testFeatures(target: ResolvedTarget, fixture: AnalyzerBund
         ),
       };
       serp.intercept({ path: /^\/search\.json\?/ }).reply(429, { error: "Quota" });
-      await resolveSocial(target, fixture.websiteInfo, missingFb);
+      await resolveSocial(target, fixture.websiteInfo, missingFb, undefined, async () => {
+        throw Error("No unmocked GitHub fetch");
+      });
       assert.deepEqual(requests, ["exa"]);
       mock.assertNoPendingInterceptors();
       assert.equal((await DELETE(searchRequest("serpapi", "remove"))).status, 200);

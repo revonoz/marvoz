@@ -111,19 +111,44 @@ export function WebsiteDetails({
             </dl>
           </div>
           <div className="rounded-xl border border-slate-200 p-4">
-            <h3 className="font-semibold text-slate-900">Conversion Funnel</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold text-slate-900">Inbound Conversion &amp; Speed-to-Lead</h3>
+              {info.funnel.frictionLevel && (
+                <span
+                  className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                    info.funnel.frictionLevel === "Low"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : info.funnel.frictionLevel === "Moderate"
+                        ? "border-amber-200 bg-amber-50 text-amber-700"
+                        : "border-red-200 bg-red-50 text-red-700"
+                  }`}
+                >
+                  {info.funnel.frictionLevel} Friction
+                </span>
+              )}
+            </div>
             <ul className="mt-2.5 space-y-1.5 text-slate-600">
               <li>
-                Inquiry / Trial CTA:{" "}
-                {info.funnel.hasDemoCta || info.funnel.hasTrialCta || info.funnel.hasContactCta
-                  ? "✅ Detected"
-                  : "⚠️ Missing"}
+                CTA Tier:{" "}
+                <strong>
+                  {info.funnel.ctaIntentTier ||
+                    (info.funnel.hasDemoCta || info.funnel.hasTrialCta || info.funnel.hasContactCta
+                      ? "Detected"
+                      : "Missing")}
+                </strong>
               </li>
               <li>Public Pricing: {info.funnel.hasPublicPricing ? "✅ Visible" : "Quote / Gated"}</li>
-              <li>Scheduling Tools: {info.funnel.bookingTools.join(", ") || "None detected"}</li>
+              <li>
+                Instant Routing:{" "}
+                {[...info.funnel.bookingTools, ...(info.funnel.interactiveDemoTools || [])].join(", ") ||
+                  "None detected"}
+              </li>
               <li>Live Chat: {info.funnel.chatTools.join(", ") || "None detected"}</li>
               <li>
-                Forms: {info.funnel.formCount} (max {info.funnel.maxFormFields} fields)
+                Forms:{" "}
+                {info.funnel.embeddedFormTools?.length
+                  ? `${info.funnel.embeddedFormTools.join(", ")}${info.funnel.maxFormFields ? ` (${info.funnel.maxFormFields} fields)` : ""}`
+                  : `${info.funnel.formCount} (max ${info.funnel.maxFormFields} fields)`}
               </li>
             </ul>
           </div>

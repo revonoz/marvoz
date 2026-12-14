@@ -11,6 +11,8 @@ import {
   CheckCircle2,
   ExternalLink,
   KeyRound,
+  Megaphone,
+  Radio,
   ShieldCheck,
   Sparkles,
   Target,
@@ -18,13 +20,15 @@ import {
   UserCheck,
   Wallet,
   AlertTriangle,
+  Bot,
+  MousePointerClick,
 } from "lucide-react";
 import { MarvozDivider, MarvozMark } from "@/components/MarvozLogo";
 import { MeetingGate } from "@/components/MeetingGate";
 import { PipelineLeakCalculator } from "@/components/PipelineLeakCalculator";
 import { DeltaBadge, getGradeBadgeClass, ScoreRing } from "@/components/ScoreRing";
 import { BRAND } from "@/lib/brand";
-import type { CategoryKey, FullReport, RoadmapItem } from "@/lib/types";
+import type { CategoryKey, CompetitorCapabilities, FullReport, RoadmapItem } from "@/lib/types";
 
 function AdminRoadmapCard({ item }: { item: RoadmapItem }) {
   const impactStyle =
@@ -135,6 +139,28 @@ export function ReportView({
     "socialFootprint",
     "digitalAge",
   ];
+
+  const gtmReadiness = scoring.gtmReadiness;
+  const clientCapabilities: CompetitorCapabilities = {
+    selfServeBooking:
+      info.funnel.bookingTools.length > 0 ||
+      info.funnel.hasTrialCta ||
+      (info.funnel.interactiveDemoTools?.length || 0) > 0,
+    publicPricing: info.funnel.hasPublicPricing,
+    buyerProof: info.trust.hasCaseStudies || info.trust.hasCustomerLogos || info.trust.hasTestimonials,
+    enforcedDmarc:
+      analyzers.security.emailDeliverability.dmarcPolicy === "reject" ||
+      analyzers.security.emailDeliverability.dmarcPolicy === "quarantine",
+    abmOrAdPixels:
+      analyzers.digitalFootprint.martech.adPixels.length > 0 ||
+      (analyzers.digitalFootprint.martech.abmAndIntent?.length || 0) > 0,
+    activeContent: analyzers.digitalFootprint.contentVelocity?.status === "Active (<30d)",
+    aiCrawlerReady:
+      analyzers.digitalFootprint.hasLlmsTxt ||
+      (analyzers.digitalFootprint.aiCrawlers.length > 0 &&
+        analyzers.digitalFootprint.aiCrawlers.every((c) => c.allowed)),
+  };
+  const hasCapabilityMatrix = competitors.some((c) => !c.error && c.capabilities);
 
   return (
     <div className="min-h-screen bg-[#F5F4F0] pb-16 text-[#181C1B]">
@@ -303,6 +329,95 @@ export function ReportView({
               </a>
             )}
           </nav>
+        )}
+
+        {/* 4-Pillar B2B GTM Motion Matrix (Inbound, Outbound/ABM, Social Authority, Answer-Engine / GEO) */}
+        {gtmReadiness && (
+          <section className="print-break-inside-avoid rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Inbound vs. Outbound B2B GTM Motion Matrix
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Diagnostic breakdown across demand capture, outbound infrastructure, market authority, and AI answer-engine visibility.
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#143D32]/25 bg-[#143D32]/5 px-3 py-1 text-xs font-semibold text-[#143D32]">
+                <Radio className="h-3.5 w-3.5 text-[#6E9B87]" />
+                {gtmReadiness.primaryMotion}
+              </span>
+            </div>
+
+            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                {
+                  title: "Inbound Capture",
+                  icon: MousePointerClick,
+                  dim: gtmReadiness.inboundCapture,
+                },
+                {
+                  title: "Outbound & ABM",
+                  icon: Megaphone,
+                  dim: gtmReadiness.outboundAbm,
+                },
+                {
+                  title: "Social & Authority",
+                  icon: UserCheck,
+                  dim: gtmReadiness.socialAuthority,
+                },
+                {
+                  title: "AI Search (GEO)",
+                  icon: Bot,
+                  dim: gtmReadiness.aiSearchGeo,
+                },
+              ].map(({ title, icon: Icon, dim }) => {
+                const badgeStyle =
+                  dim.verdict === "Strong"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                    : dim.verdict === "Developing"
+                      ? "border-amber-200 bg-amber-50 text-amber-700"
+                      : "border-red-200 bg-red-50 text-red-700";
+                const barStyle =
+                  dim.score >= 72 ? "bg-emerald-500" : dim.score >= 48 ? "bg-amber-500" : "bg-red-500";
+                return (
+                  <div key={title} className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/50 p-4">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                          <Icon className="h-4 w-4 text-[#143D32]" />
+                          {title}
+                        </span>
+                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeStyle}`}>
+                          {dim.verdict}
+                        </span>
+                      </div>
+                      <div className="mt-3 flex items-baseline justify-between">
+                        <span className="text-2xl font-bold text-slate-900">{dim.score}</span>
+                        <span className="text-[11px] font-semibold text-slate-500">{dim.grade}</span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                        <div className={`h-full rounded-full ${barStyle}`} style={{ width: `${dim.score}%` }} />
+                      </div>
+                      <p className="mt-2.5 text-[11px] leading-relaxed text-slate-600">{dim.summary}</p>
+                    </div>
+                    {dim.signals.length > 0 && (
+                      <div className="mt-3 flex flex-wrap gap-1 border-t border-slate-200/80 pt-2.5">
+                        {dim.signals.map((sig, idx) => (
+                          <span
+                            key={idx}
+                            className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-700"
+                          >
+                            {sig}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         )}
 
         {/* Company & Industry Intelligence + Auto-Generated ICP */}
@@ -573,6 +688,64 @@ export function ReportView({
                     ))}
                   </tbody>
                 </table>
+
+                {hasCapabilityMatrix && (
+                  <div className="mt-5 border-t border-slate-100 pt-4">
+                    <div className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-600">
+                      GTM Capability Gap-to-Win Matrix
+                    </div>
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-600">
+                        <tr>
+                          <th className="px-3 py-2">Company</th>
+                          <th className="px-3 py-2">Instant Booking / Tour</th>
+                          <th className="px-3 py-2">Public Pricing</th>
+                          <th className="px-3 py-2">Buyer Proof</th>
+                          <th className="px-3 py-2">Enforced DMARC</th>
+                          <th className="px-3 py-2">ABM / Ad Pixels</th>
+                          <th className="px-3 py-2">Fresh Content (&lt;30d)</th>
+                          <th className="px-3 py-2">AI Search Ready</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {[
+                          { name: target.companyName, isClient: true, caps: clientCapabilities },
+                          ...competitors
+                            .filter((c) => !c.error && c.capabilities)
+                            .map((c) => ({ name: c.companyName, isClient: false, caps: c.capabilities! })),
+                        ].map((row) => (
+                          <tr key={row.name} className={row.isClient ? "bg-blue-50/40 font-semibold" : ""}>
+                            <td className="px-3 py-2.5 text-slate-900">
+                              {row.name}
+                              {row.isClient && <span className="ml-1 text-[10px] text-blue-600">(Client)</span>}
+                            </td>
+                            {[
+                              row.caps.selfServeBooking,
+                              row.caps.publicPricing,
+                              row.caps.buyerProof,
+                              row.caps.enforcedDmarc,
+                              row.caps.abmOrAdPixels,
+                              row.caps.activeContent,
+                              row.caps.aiCrawlerReady,
+                            ].map((enabled, idx) => (
+                              <td key={idx} className="px-3 py-2.5">
+                                <span
+                                  className={`inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                                    enabled
+                                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                      : "border-slate-200 bg-slate-50 text-slate-400"
+                                  }`}
+                                >
+                                  {enabled ? "Active" : "Gap"}
+                                </span>
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             )}
           </section>

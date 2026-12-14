@@ -4,7 +4,14 @@ import assert from "node:assert/strict";
 
 import { buildDeterministicScoring } from "../src/lib/ai";
 import { computeCreditsLeftUsd, estimateCostUsd, recordAiUsage, updateAiConfig } from "../src/lib/aiConfig";
-import { parseContentVelocity } from "../src/lib/analyzers/digitalFootprint";
+import {
+  extractChildSitemapUrls,
+  extractRobotsSitemaps,
+  parseContentVelocity,
+} from "../src/lib/analyzers/digitalFootprint";
+import { parseDmarcDetails, parseSpfPosture } from "../src/lib/analyzers/security";
+import { extractAuthorityFromHits, extractLinkedInSerpSnippet } from "../src/lib/analyzers/socialDiscovery";
+import { extractBrandNameFromHtml } from "../src/lib/analyzers/websiteInfo";
 import {
   extractRootDomain,
   isPrivateOrReservedIp,
@@ -532,6 +539,90 @@ export async function main() {
   );
   assert.equal(capufScoring.companyProfile.industry, "Embedded Systems & Hardware Engineering");
   assert.ok(capufScoring.icpProfile.decisionMakers.includes("VP of Hardware Engineering"));
+
+  // 5d. Phases 1–5 deterministic GTM enhancements
+  assert.ok(
+    scoring.gtmReadiness &&
+      scoring.gtmReadiness.inboundCapture.score >= 0 &&
+      scoring.gtmReadiness.outboundAbm.score >= 0 &&
+      scoring.gtmReadiness.socialAuthority.score >= 0 &&
+      scoring.gtmReadiness.aiSearchGeo.score >= 0,
+    "Expected 4-pillar gtmReadiness matrix on scoring",
+  );
+  assert.equal(
+    extractBrandNameFromHtml(
+      '<script type="application/ld+json">{"@type":"Organization","name":"CAPUF Embedded Pvt. Ltd."}</script><title>Home</title>',
+      "Capuf",
+      "capuf.in",
+    ),
+    "CAPUF Embedded",
+  );
+  assert.equal(
+    extractBrandNameFromHtml(
+      '<meta property="og:site_name" content="Empoise Design Studios" /><title>Welcome</title>',
+      "Empoise",
+      "empoise.com",
+    ),
+    "Empoise Design Studios",
+  );
+  assert.deepEqual(
+    extractRobotsSitemaps(
+      "User-agent: *\nAllow: /\nSitemap: https://capuf.in/wp-sitemap.xml\nSitemap: https://evil.com/sitemap.xml",
+      "capuf.in",
+    ),
+    ["https://capuf.in/wp-sitemap.xml"],
+  );
+  assert.deepEqual(
+    extractChildSitemapUrls(
+      "<sitemapindex><sitemap><loc>https://capuf.in/author-sitemap.xml</loc></sitemap><sitemap><loc>https://capuf.in/post-sitemap.xml</loc></sitemap></sitemapindex>",
+      "capuf.in",
+    ),
+    ["https://capuf.in/post-sitemap.xml", "https://capuf.in/author-sitemap.xml"],
+  );
+  const spfValid = parseSpfPosture("v=spf1 include:_spf.google.com include:sendgrid.net -all");
+  assert.equal(spfValid.lookupCount, 2);
+  assert.equal(spfValid.strictness, "strict");
+  const spfOverflow = parseSpfPosture(
+    "v=spf1 include:a.com include:b.com include:c.com include:d.com include:e.com include:f.com include:g.com include:h.com include:i.com include:j.com include:k.com ~all",
+  );
+  assert.equal(spfOverflow.lookupCount, 11);
+  assert.equal(spfOverflow.strictness, "invalid");
+  const dmarcParsed = parseDmarcDetails("v=DMARC1; p=reject; sp=quarantine; pct=100; rua=mailto:dmarc@example.com");
+  assert.equal(dmarcParsed.policy, "reject");
+  assert.equal(dmarcParsed.hasReporting, true);
+  assert.equal(dmarcParsed.pct, 100);
+  assert.equal(dmarcParsed.subdomainPolicy, "quarantine");
+
+  const liSnippet = extractLinkedInSerpSnippet(
+    [
+      {
+        url: "https://www.linkedin.com/company/example-corp",
+        title: "Example Corp | LinkedIn",
+        description: "Example Corp | 14,250 followers on LinkedIn. Enterprise B2B revenue intelligence.",
+      },
+    ],
+    "https://www.linkedin.com/company/example-corp",
+  );
+  assert.equal(liSnippet?.followers, "14,250 followers");
+
+  const authHits = extractAuthorityFromHits(
+    [
+      {
+        url: "https://www.g2.com/products/example-corp/reviews",
+        title: "Example Corp Reviews 2026: Details, Pricing, & Features | G2",
+        description: "Example Corp has 4.8 out of 5 stars across 120 verified B2B reviews.",
+      },
+      {
+        url: "https://www.linkedin.com/in/jane-doe-123",
+        title: "Jane Doe - Co-Founder & CEO - Example Corp | LinkedIn",
+        description: "Co-Founder and CEO at Example Corp (example.com).",
+      },
+    ],
+    sampleTarget,
+  );
+  assert.equal(authHits.reviewDirectories.length, 1);
+  assert.equal(authHits.reviewDirectories[0].platform, "G2");
+  assert.equal(authHits.founderLedSignal?.detected, true);
 
   // 6. Storage score-delta + STRICT per-session privacy isolation
   const testId1 = "test-delta-1";

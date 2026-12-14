@@ -8,6 +8,8 @@ import type {
   DigitalAgeResult,
   DigitalFootprintResult,
   Grade,
+  GtmDimensionScore,
+  GtmMotionReadiness,
   IcpProfile,
   LockedFixTeaser,
   PipelineLeakModel,
@@ -322,7 +324,14 @@ export function classifyCompanyAndIcp(
 
 export function scoringSignals(info: WebsiteInfoResult, soc: SocialFootprintResult, isSaas: boolean) {
   const hasHighIntentCta =
-    info.funnel.hasDemoCta || info.funnel.hasContactCta || (isSaas && info.funnel.hasTrialCta);
+    info.funnel.hasDemoCta ||
+    info.funnel.hasContactCta ||
+    (isSaas && info.funnel.hasTrialCta) ||
+    (info.funnel.interactiveDemoTools?.length || 0) > 0;
+  const highFormFriction =
+    info.funnel.maxFormFields > 6 &&
+    info.funnel.bookingTools.length === 0 &&
+    (info.funnel.interactiveDemoTools?.length || 0) === 0;
   const verifiedExternal = soc.profiles.some(
     (p) => p.platform === "LinkedIn" && p.external && p.status === "verified",
   );
@@ -343,7 +352,15 @@ export function scoringSignals(info: WebsiteInfoResult, soc: SocialFootprintResu
   const brokenLinks = info.internalLinkSample.filter(
     (l) => !l.ok && l.status !== null && l.status !== 403 && l.status !== 429,
   ).length;
-  return { hasHighIntentCta, linkedIn, verifiedExternal, linkedCount, consistency, brokenLinks };
+  return {
+    hasHighIntentCta,
+    highFormFriction,
+    linkedIn,
+    verifiedExternal,
+    linkedCount,
+    consistency,
+    brokenLinks,
+  };
 }
 export function businessFit(info: WebsiteInfoResult, industry: string) {
   const corpus = [info.title, info.metaDescription, info.heroText, info.aboutPageText, info.bodyTextSample].join(
@@ -371,11 +388,15 @@ export function buildDeterministicScoring(
   const { websiteInfo: info, security: sec, digitalFootprint: fp, socialFootprint: soc, digitalAge: age } = data;
   const { companyProfile, icpProfile, isSaas } = profile || classifyCompanyAndIcp(target, info);
 
-  const { hasHighIntentCta, linkedIn, verifiedExternal, linkedCount, consistency, brokenLinks } = scoringSignals(
-    info,
-    soc,
-    isSaas,
-  );
+  const {
+    hasHighIntentCta,
+    highFormFriction,
+    linkedIn,
+    verifiedExternal,
+    linkedCount,
+    consistency,
+    brokenLinks,
+  } = scoringSignals(info, soc, isSaas);
   // --- 1. Company Intelligence, Industry Fit & GTM Funnel (30%) ---
   let infoScore = 0;
   const infoStrengths: string[] = [];
@@ -428,9 +449,19 @@ export function buildDeterministicScoring(
       }
     }
 
-    if (info.funnel.bookingTools.length > 0) {
+    if (info.funnel.bookingTools.length > 0 || (info.funnel.interactiveDemoTools?.length || 0) > 0) {
       infoScore += 6;
-      infoStrengths.push(`Self-serve scheduling detected: ${info.funnel.bookingTools.join(", ")}.`);
+      const instantTools = [...info.funnel.bookingTools, ...(info.funnel.interactiveDemoTools || [])];
+      infoStrengths.push(`Instant buyer routing / interactive tour detected: ${instantTools.join(", ")}.`);
+    }
+    if (info.funnel.embeddedFormTools?.length) {
+      infoStrengths.push(`Embedded lead-capture form stack: ${info.funnel.embeddedFormTools.join(", ")}.`);
+    }
+    if (highFormFriction) {
+      infoScore -= 4;
+      infoIssues.push(
+        `High inbound form friction (${info.funnel.maxFormFields} fields without instant calendar routing).`,
+      );
     }
 
     if (info.trust.hasCaseStudies || info.trust.hasCustomerLogos || info.trust.hasTestimonials) {
@@ -490,14 +521,33 @@ export function buildDeterministicScoring(
     secStrengths.push(`Email MX configured (${sec.emailDeliverability.mxProvider}).`);
   } else secIssues.push("No MX records found on root domain.");
 
+  const spfStrict = sec.emailDeliverability.spfStrictness;
+  const spfLookups = sec.emailDeliverability.spfLookupCount ?? 0;
   if (sec.emailDeliverability.hasSpf) {
-    secScore += 7;
-    secStrengths.push("SPF TXT record detected.");
+    if (spfStrict === "invalid" || spfLookups > 10) {
+      secScore += 2;
+      secIssues.push(
+        `SPF exceeds RFC 7208 10-DNS-lookup limit (${spfLookups} lookups) — causes PermError in outbound delivery.`,
+      );
+    } else if (spfStrict === "permissive" || spfStrict === "neutral") {
+      secScore += 3;
+      secIssues.push(`Weak SPF qualifier (${spfStrict}) leaves domain open to spoofing.`);
+    } else {
+      secScore += 7;
+      secStrengths.push(
+        `Valid SPF record configured (${spfLookups ? `${spfLookups}/10 lookups, ` : ""}${spfStrict === "strict" ? "-all" : "~all"}).`,
+      );
+    }
   } else secIssues.push("Missing SPF record — hurts outbound B2B deliverability.");
 
   if (sec.emailDeliverability.dmarcPolicy === "reject" || sec.emailDeliverability.dmarcPolicy === "quarantine") {
     secScore += 10;
-    secStrengths.push(`Enforced DMARC policy (p=${sec.emailDeliverability.dmarcPolicy}).`);
+    secStrengths.push(
+      `Enforced DMARC policy (p=${sec.emailDeliverability.dmarcPolicy}${sec.emailDeliverability.dmarcHasReporting ? ", rua reporting active" : ""}).`,
+    );
+    if (sec.emailDeliverability.dmarcHasReporting === false) {
+      secIssues.push("DMARC lacks aggregate reporting (rua=) to monitor spoofed outbound mail.");
+    }
   } else if (sec.emailDeliverability.hasDmarc) {
     secScore += 5;
     secIssues.push("DMARC is monitoring-only (p=none) — spoofing risk remains.");
@@ -509,6 +559,14 @@ export function buildDeterministicScoring(
     secScore += 5;
     secStrengths.push(`DKIM selector(s) verified: ${sec.emailDeliverability.dkimSelectorsFound.join(", ")}.`);
   } else secIssues.push("No common DKIM selector detected.");
+
+  if (sec.emailDeliverability.hasMtaSts || sec.emailDeliverability.hasBimi) {
+    const extras = [
+      sec.emailDeliverability.hasMtaSts && "MTA-STS",
+      sec.emailDeliverability.hasBimi && "BIMI brand logo",
+    ].filter(Boolean);
+    secStrengths.push(`Advanced outbound email trust active: ${extras.join(" & ")}.`);
+  }
   secScore = clamp(secScore);
 
   // --- 3. Digital Footprint & MarTech (25%) ---
@@ -553,10 +611,20 @@ export function buildDeterministicScoring(
     fpScore += 10;
     fpStrengths.push(`CRM/MAP detected: ${fp.martech.crmAndMap.join(", ")}.`);
   }
-  if (fp.martech.adPixels.length > 0) {
+  if (fp.martech.adPixels.length > 0 || (fp.martech.abmAndIntent?.length || 0) > 0) {
     fpScore += 8;
-    fpStrengths.push(`Paid acquisition pixel(s): ${fp.martech.adPixels.join(", ")}.`);
-  } else fpIssues.push("No B2B retargeting pixel detected.");
+    if (fp.martech.adPixels.length > 0) {
+      fpStrengths.push(`Paid acquisition pixel(s): ${fp.martech.adPixels.join(", ")}.`);
+    }
+    if (fp.martech.abmAndIntent?.length) {
+      fpStrengths.push(`ABM / visitor deanonymization active: ${fp.martech.abmAndIntent.join(", ")}.`);
+    }
+  } else {
+    fpIssues.push("No B2B retargeting or ABM visitor deanonymization pixel detected.");
+  }
+  if (fp.martech.consentAndCompliance?.length) {
+    fpStrengths.push(`Enterprise privacy consent stack: ${fp.martech.consentAndCompliance.join(", ")}.`);
+  }
 
   const activeSubs = fp.subdomains.filter((s) => s.resolves);
   if (activeSubs.length >= 2) {
@@ -606,6 +674,22 @@ export function buildDeterministicScoring(
   } else if (consistency === "mixed") {
     socScore += 5;
     socIssues.push("Inconsistent handles across linked social channels.");
+  }
+  if (soc.linkedInSnippet?.followers) {
+    socStrengths.push(`LinkedIn audience footprint: ${soc.linkedInSnippet.followers}.`);
+  }
+  if (soc.githubOrg?.blogDomainVerified) {
+    socStrengths.push(`GitHub organization verified (${soc.githubOrg.publicRepos} public repos).`);
+  }
+  if (soc.founderLedSignal?.detected) {
+    socStrengths.push(
+      `Executive / founder visibility detected${soc.founderLedSignal.leaderName ? ` (${soc.founderLedSignal.leaderName})` : ""}.`,
+    );
+  }
+  if (soc.reviewDirectories?.length) {
+    socStrengths.push(
+      `Third-party B2B directory presence: ${soc.reviewDirectories.map((d) => d.platform).join(", ")}.`,
+    );
   }
   // Exclude the 45 profile points from the denominator when identity is unknown.
   const socialUnknown = !linkedIn && !verifiedExternal;
@@ -882,10 +966,15 @@ export function buildDeterministicScoring(
 
   // --- Pipeline Leak / Cost-of-Inaction Model ---
   const estimatedConversionDragPct = clamp((100 - overallScore) * 0.45);
+  const spfBroken =
+    sec.emailDeliverability.spfStrictness === "invalid" ||
+    sec.emailDeliverability.spfStrictness === "permissive" ||
+    (sec.emailDeliverability.spfLookupCount ?? 0) > 10;
   const outboundDeliverabilityRisk: PipelineLeakModel["outboundDeliverabilityRisk"] =
-    !sec.emailDeliverability.hasSpf || !sec.emailDeliverability.hasDmarc
+    !sec.emailDeliverability.hasSpf || !sec.emailDeliverability.hasDmarc || spfBroken
       ? "High"
-      : sec.emailDeliverability.dmarcPolicy === "none"
+      : sec.emailDeliverability.dmarcPolicy === "none" ||
+          sec.emailDeliverability.dkimSelectorsFound.length === 0
         ? "Moderate"
         : "Low";
 
@@ -899,11 +988,20 @@ export function buildDeterministicScoring(
   if (positioningAudit.fiveSecondVerdict !== "Clear" || jargonFlags.length > 0) {
     leakDrivers.push("Messaging & positioning friction lowering visitor-to-inquiry conversion.");
   }
+  if (highFormFriction) {
+    leakDrivers.push(
+      `High lead-form friction (${info.funnel.maxFormFields} fields without instant calendar routing).`,
+    );
+  }
   if (!info.trust.hasCaseStudies || !info.trust.hasTrustCenter) {
     leakDrivers.push("Missing buyer proof / compliance signals stalling mid-funnel deals.");
   }
   if (outboundDeliverabilityRisk !== "Low") {
-    leakDrivers.push(`Outbound email deliverability exposure (${outboundDeliverabilityRisk} risk).`);
+    leakDrivers.push(
+      spfBroken
+        ? `SPF DNS lookup overflow (${sec.emailDeliverability.spfLookupCount}/10 lookups) risking outbound spam placement.`
+        : `Outbound email deliverability exposure (${outboundDeliverabilityRisk} risk).`,
+    );
   }
   if (leakDrivers.length === 0) {
     leakDrivers.push("Potential gains from testing the homepage conversion path.");
@@ -922,6 +1020,18 @@ export function buildDeterministicScoring(
   const day30Fixes: RoadmapItem[] = [];
   const day90Strategic: RoadmapItem[] = [];
 
+  if (spfBroken) {
+    week1QuickWins.push({
+      title: "Flatten SPF Record Below 10 DNS Lookups",
+      category: "Security & Deliverability",
+      impact: "High",
+      effort: "Low",
+      explanation:
+        "RFC 7208 causes receiving mail servers to fail SPF with PermError when mechanisms exceed 10 DNS lookups, hurting outbound B2B inbox placement.",
+      snippetLabel: `Consolidated SPF TXT for ${target.rootDomain}`,
+      snippet: `v=spf1 include:_spf.google.com ~all`,
+    });
+  }
   if (!sec.emailDeliverability.hasDmarc || sec.emailDeliverability.dmarcPolicy === "none") {
     week1QuickWins.push({
       title: sec.emailDeliverability.hasDmarc ? "Enforce DMARC Email Policy" : "Publish DMARC DNS Record",
@@ -1016,6 +1126,162 @@ export function buildDeterministicScoring(
     explanation: `Target ${icpProfile.decisionMakers.slice(0, 2).join(" & ")} around triggers (${icpProfile.buyingTriggers.slice(0, 2).join(", ")}) with re-audits every quarter.`,
   });
 
+  // --- 4-Pillar B2B GTM Motion Readiness Matrix (Inbound, Outbound/ABM, Social Authority, AI Search / GEO) ---
+  const toMotionVerdict = (s: number): GtmDimensionScore["verdict"] =>
+    s >= 72 ? "Strong" : s >= 48 ? "Developing" : "Needs Attention";
+
+  const inboundScore = clamp(
+    (hasHighIntentCta ? 28 : 6) +
+      (positioningAudit.fiveSecondVerdict === "Clear"
+        ? 22
+        : positioningAudit.fiveSecondVerdict === "Somewhat Clear"
+          ? 14
+          : 6) +
+      (info.funnel.bookingTools.length > 0 || (info.funnel.interactiveDemoTools?.length || 0) > 0 ? 18 : 0) +
+      (info.funnel.formCount > 0 || (info.funnel.embeddedFormTools?.length || 0) > 0 ? 12 : 0) +
+      ((isSaas ? info.funnel.hasPublicPricing : info.aboutPageText.length >= 120 || info.funnel.hasContactCta)
+        ? 10
+        : 0) +
+      (info.trust.hasCaseStudies || info.trust.hasCustomerLogos || info.trust.hasTestimonials ? 10 : 0) -
+      (highFormFriction ? 10 : 0),
+  );
+  const inboundSignals = [
+    info.funnel.ctaIntentTier ? `CTA tier: ${info.funnel.ctaIntentTier}` : "",
+    info.funnel.bookingTools.length ? `Routing: ${info.funnel.bookingTools.join(", ")}` : "",
+    info.funnel.interactiveDemoTools?.length ? `Tour: ${info.funnel.interactiveDemoTools.join(", ")}` : "",
+    info.funnel.embeddedFormTools?.length
+      ? `Forms: ${info.funnel.embeddedFormTools.join(", ")}`
+      : info.funnel.formCount > 0
+        ? `${info.funnel.formCount} HTML form(s)${info.funnel.maxFormFields ? ` (${info.funnel.maxFormFields} fields)` : ""}`
+        : "No form detected",
+  ].filter(Boolean);
+
+  const abmTools = fp.martech.abmAndIntent || [];
+  const outboundScore = clamp(
+    (sec.emailDeliverability.mxRecords.length > 0 ? 14 : 0) +
+      (sec.emailDeliverability.hasSpf && !spfBroken ? 18 : sec.emailDeliverability.hasSpf ? 6 : 0) +
+      (sec.emailDeliverability.dmarcPolicy === "reject" || sec.emailDeliverability.dmarcPolicy === "quarantine"
+        ? 22
+        : sec.emailDeliverability.hasDmarc
+          ? 10
+          : 0) +
+      (sec.emailDeliverability.dkimSelectorsFound.length > 0 ? 12 : 0) +
+      (abmTools.length > 0 ? 16 : 0) +
+      (fp.martech.crmAndMap.length > 0 ? 10 : 0) +
+      (fp.martech.adPixels.length > 0 ? 8 : 0),
+  );
+  const outboundSignals = [
+    `DMARC: ${sec.emailDeliverability.dmarcPolicy}`,
+    sec.emailDeliverability.hasSpf
+      ? `SPF: ${sec.emailDeliverability.spfLookupCount ?? 0}/10 lookups`
+      : "SPF missing",
+    abmTools.length ? `ABM/Intent: ${abmTools.join(", ")}` : "No visitor deanonymization pixel",
+    fp.martech.crmAndMap.length ? `CRM: ${fp.martech.crmAndMap.join(", ")}` : "",
+  ].filter(Boolean);
+
+  const reviewDirs = soc.reviewDirectories || [];
+  const socialAuthScore = clamp(
+    (linkedIn || verifiedExternal ? 38 : soc.hasLinkedIn ? 20 : 0) +
+      Math.min(24, linkedCount * 8) +
+      (consistency === "consistent" ? 10 : consistency === "mixed" ? 4 : 0) +
+      (reviewDirs.length > 0 || info.trust.reviewBadges.length > 0 ? 16 : 0) +
+      (soc.founderLedSignal?.detected ? 6 : 0) +
+      (soc.githubOrg?.blogDomainVerified || fp.contentVelocity?.status === "Active (<30d)" ? 6 : 0),
+  );
+  const socialAuthSignals = [
+    linkedIn
+      ? "LinkedIn linked on-site"
+      : verifiedExternal
+        ? "LinkedIn domain-verified"
+        : soc.hasLinkedIn
+          ? "LinkedIn discovered"
+          : "LinkedIn unconfirmed",
+    soc.linkedInSnippet?.followers ? soc.linkedInSnippet.followers : "",
+    reviewDirs.length
+      ? `Reviews: ${reviewDirs.map((d) => d.platform).join(", ")}`
+      : info.trust.reviewBadges.length
+        ? `Badges: ${info.trust.reviewBadges.join(", ")}`
+        : "No 3rd-party review badges",
+    soc.founderLedSignal?.detected
+      ? `Leader visibility${soc.founderLedSignal.leaderName ? `: ${soc.founderLedSignal.leaderName}` : ""}`
+      : "",
+  ].filter(Boolean);
+
+  const geoScore = clamp(
+    (fp.hasRobotsTxt ? 12 : 0) +
+      (fp.hasSitemapXml ? 14 : 0) +
+      (fp.hasLlmsTxt ? 20 : 0) +
+      (fp.aiCrawlers.length && blockedAi.length === 0 ? 20 : fp.aiCrawlers.length ? 8 : 10) +
+      (fp.jsonLdTypes.length > 0 ? 18 : 0) +
+      (fp.aiReadiness?.hasEntityGraph ? 8 : 0) +
+      (fp.aiReadiness?.ssrReadable !== false && info.wordCount >= 80 ? 8 : 0),
+  );
+  const geoSignals = [
+    fp.hasLlmsTxt ? "/llms.txt published" : "/llms.txt missing",
+    fp.aiCrawlers.length
+      ? `${fp.aiCrawlers.length - blockedAi.length}/${fp.aiCrawlers.length} AI bots allowed`
+      : "Default crawler rules",
+    fp.jsonLdTypes.length ? `Schema: ${fp.jsonLdTypes.slice(0, 3).join(", ")}` : "No JSON-LD schema",
+    fp.contentVelocity?.status && fp.contentVelocity.status !== "Unknown"
+      ? `Velocity: ${fp.contentVelocity.status}`
+      : "",
+  ].filter(Boolean);
+
+  const primaryMotion =
+    inboundScore >= 70 && outboundScore >= 70
+      ? "Hybrid Inbound + ABM Outbound Engine"
+      : isSaas && (info.funnel.hasTrialCta || (info.funnel.interactiveDemoTools?.length || 0) > 0)
+        ? "Product-Led / Self-Serve Inbound"
+        : abmTools.length > 0 || (outboundScore > inboundScore + 10)
+          ? "Outbound & Account-Based (ABM) Led"
+          : inboundScore >= 60
+            ? "Sales-Assisted Inbound & Consultative Capture"
+            : "Early / Relationship-Led GTM (Digital Capture Underbuilt)";
+
+  const gtmReadiness: GtmMotionReadiness = {
+    primaryMotion,
+    inboundCapture: {
+      score: inboundScore,
+      grade: scoreToGrade(inboundScore),
+      verdict: toMotionVerdict(inboundScore),
+      summary:
+        inboundScore >= 72
+          ? "Low-friction demand capture with clear buyer routing."
+          : "Conversion friction or missing instant scheduling leaks high-intent visitors.",
+      signals: inboundSignals.slice(0, 4),
+    },
+    outboundAbm: {
+      score: outboundScore,
+      grade: scoreToGrade(outboundScore),
+      verdict: toMotionVerdict(outboundScore),
+      summary:
+        outboundScore >= 72
+          ? "Authenticated outbound domain posture paired with revenue tracking."
+          : "DNS authentication gaps or missing ABM intent pixels limit outbound efficiency.",
+      signals: outboundSignals.slice(0, 4),
+    },
+    socialAuthority: {
+      score: socialAuthScore,
+      grade: scoreToGrade(socialAuthScore),
+      verdict: toMotionVerdict(socialAuthScore),
+      summary:
+        socialAuthScore >= 72
+          ? "Credible social distribution and third-party ecosystem proof."
+          : "Sparse verified social channels or review directory presence weakens dark-social trust.",
+      signals: socialAuthSignals.slice(0, 4),
+    },
+    aiSearchGeo: {
+      score: geoScore,
+      grade: scoreToGrade(geoScore),
+      verdict: toMotionVerdict(geoScore),
+      summary:
+        geoScore >= 72
+          ? "Machine-readable entity schema and open AI answer-engine access."
+          : "Missing /llms.txt, schema graph, or blocked crawlers reduce AI shortlist visibility.",
+      signals: geoSignals.slice(0, 4),
+    },
+  };
+
   const adminPlaybook: AdminPlaybook = {
     suggestedHeadline: `${target.companyName}: Built for ${icpProfile.decisionMakers[0] || "B2B Leaders"} in ${companyProfile.industry}`,
     suggestedSubheadline: `Help ${icpProfile.companySize} solve ${icpProfile.painPointsSolved[0]?.toLowerCase() || "operational bottlenecks"} with faster execution and proven reliability.`,
@@ -1025,6 +1291,7 @@ export function buildDeterministicScoring(
   };
 
   return {
+    gtmReadiness,
     mode: "deterministic",
     modelUsed: "Evidence engine",
     isB2B,

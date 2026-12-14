@@ -51,6 +51,7 @@ function decode(row?: { body?: unknown }): FullReport | null {
       discoverySource,
       ageUnverified,
       socialUnverified,
+      capabilities,
       error,
     }) => ({
       input,
@@ -63,6 +64,7 @@ function decode(row?: { body?: unknown }): FullReport | null {
       discoverySource,
       ageUnverified,
       socialUnverified,
+      capabilities,
       error,
     }),
   );

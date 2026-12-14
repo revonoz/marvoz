@@ -11,11 +11,15 @@ export function collectEvidence(report: FullReport): Evidence[] {
     webResearch: web,
   } = report.analyzers;
   const base = classifyCompanyAndIcp(report.target, w);
-  const { hasHighIntentCta, linkedIn, verifiedExternal, linkedCount, consistency, brokenLinks } = scoringSignals(
-    w,
-    soc,
-    base.isSaas,
-  );
+  const {
+    hasHighIntentCta,
+    highFormFriction,
+    linkedIn,
+    verifiedExternal,
+    linkedCount,
+    consistency,
+    brokenLinks,
+  } = scoringSignals(w, soc, base.isSaas);
   const fit = businessFit(w, base.companyProfile.industry);
   const list: Evidence[] = [];
   const add = (
@@ -87,7 +91,21 @@ export function collectEvidence(report: FullReport): Evidence[] {
     w.finalUrl,
     pathway ? "+7 category points" : "No credit",
   );
-  observations("websiteInfo", "Meeting software", cta.bookingTools.join(", "), 6);
+  observations(
+    "websiteInfo",
+    "Meeting and interactive tour software",
+    [...cta.bookingTools, ...(cta.interactiveDemoTools || [])].join(", "),
+    6,
+  );
+  if (highFormFriction)
+    add(
+      "websiteInfo",
+      "Inbound form friction",
+      "Verified",
+      cta.maxFormFields + " form fields detected without instant scheduling.",
+      w.finalUrl,
+      "-4 category points",
+    );
   add(
     "websiteInfo",
     "Buyer proof",
@@ -164,9 +182,17 @@ export function collectEvidence(report: FullReport): Evidence[] {
       "Part of the 28-point header check",
     );
   const mail = s.emailDeliverability;
+  const spfPts =
+    !mail.hasSpf
+      ? 0
+      : mail.spfStrictness === "invalid" || (mail.spfLookupCount ?? 0) > 10
+        ? 2
+        : mail.spfStrictness === "permissive" || mail.spfStrictness === "neutral"
+          ? 3
+          : 7;
   for (const [key, txt, n] of [
     ["MX", mail.mxRecords.join(", "), 8],
-    ["SPF", mail.spfRecord, 7],
+    ["SPF", mail.spfRecord, spfPts || 7],
     ["DMARC", mail.dmarcRecord, ["quarantine", "reject"].includes(mail.dmarcPolicy) ? 10 : 5],
     ["DKIM", mail.dkimSelectorsFound.join(", "), 5],
   ] as const)
@@ -221,7 +247,7 @@ export function collectEvidence(report: FullReport): Evidence[] {
   for (const [label, tools, n] of [
     ["Analytics", f.martech.analytics, 14],
     ["CRM", f.martech.crmAndMap, 10],
-    ["Ad pixels", f.martech.adPixels, 8],
+    ["Ad & ABM pixels", [...f.martech.adPixels, ...(f.martech.abmAndIntent || [])], 8],
   ] as const)
     add(
       "digitalFootprint",

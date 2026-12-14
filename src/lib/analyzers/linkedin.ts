@@ -173,10 +173,31 @@ export async function resolveLinkedIn(
       .split(/(?<=[.!?])\s+/)
       .filter((sentence) => !/linked\s*in/i.test(sentence))
       .join(" ");
-    // Keep activity only if the search result describes this exact profile.
-    if (!profile || profileUrl(web.linkedin?.profileUrl) !== profile.url)
+    // Keep activity if verified/linked profile matches OR if LinkedIn blocked direct fetch (status unknown)
+    // while web search returned an exact canonical company URL matching the domain/company stem.
+    const candidateWebUrl = profileUrl(web.linkedin?.profileUrl);
+    const stem = target.rootDomain.split(".")[0].toLowerCase().replace(/[^a-z0-9]/g, "");
+    const candidateSlug = candidateWebUrl?.split("/").pop()?.replace(/[^a-z0-9]/g, "") || "";
+    const plausibleUnverifiedMatch =
+      !profile &&
+      Boolean(candidateWebUrl) &&
+      stem.length >= 3 &&
+      (candidateSlug === stem || candidateSlug.startsWith(stem));
+
+    if (profile && candidateWebUrl === profile.url) {
+      web.linkedin.profileUrl = profile.url;
+    } else if (profile) {
+      web.linkedin = {
+        profileUrl: profile.url,
+        followerEstimate: web.linkedin?.followerEstimate,
+        activitySummary: "",
+        recentPostsOrThemes: [],
+      };
+    } else if (plausibleUnverifiedMatch) {
+      web.linkedin.profileUrl = candidateWebUrl;
+    } else {
       web.linkedin = { activitySummary: "", recentPostsOrThemes: [] };
-    web.linkedin.profileUrl = profile?.url;
+    }
     web.discoveredSocialUrls = web.discoveredSocialUrls.filter((p) => p.platform !== "LinkedIn");
   }
   const merged = mergeDiscoveredSocialProfiles(

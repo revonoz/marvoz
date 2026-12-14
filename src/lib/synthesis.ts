@@ -73,6 +73,7 @@ export function mergeAnalysis(target: ResolvedTarget, data: AnalyzerBundle, raw:
     ...derived,
     mode: "gemini" as const,
     modelUsed: model,
+    gtmReadiness: base.gtmReadiness,
     overallScore: base.overallScore,
     grade: base.grade,
     categories: base.categories,

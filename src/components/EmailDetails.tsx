@@ -78,21 +78,28 @@ export function EmailDetails({ report }: { report: FullReport }) {
               </div>
               <div className="rounded-lg border border-slate-200 p-3">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-800">SPF Record</span>
+                  <span className="font-semibold text-slate-800">SPF Record &amp; RFC 7208 Budget</span>
                   <span
                     className={
-                      sec.emailDeliverability.hasSpf
-                        ? "font-semibold text-emerald-700"
-                        : "font-semibold text-red-600"
+                      !sec.emailDeliverability.hasSpf || sec.emailDeliverability.spfStrictness === "invalid"
+                        ? "font-semibold text-red-600"
+                        : sec.emailDeliverability.spfStrictness === "permissive" ||
+                            sec.emailDeliverability.spfStrictness === "neutral"
+                          ? "font-semibold text-amber-700"
+                          : "font-semibold text-emerald-700"
                     }
                   >
-                    {sec.emailDeliverability.hasSpf ? "Active" : "Missing"}
+                    {!sec.emailDeliverability.hasSpf
+                      ? "Missing"
+                      : sec.emailDeliverability.spfStrictness === "invalid"
+                        ? `PermError (${sec.emailDeliverability.spfLookupCount}/10 lookups)`
+                        : `Active${sec.emailDeliverability.spfLookupCount !== undefined ? ` (${sec.emailDeliverability.spfLookupCount}/10 lookups)` : ""}`}
                   </span>
                 </div>
               </div>
               <div className="rounded-lg border border-slate-200 p-3">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-800">DMARC Policy</span>
+                  <span className="font-semibold text-slate-800">DMARC Policy &amp; Reporting</span>
                   <span
                     className={`font-semibold uppercase ${
                       sec.emailDeliverability.dmarcPolicy === "reject" ||
@@ -102,14 +109,29 @@ export function EmailDetails({ report }: { report: FullReport }) {
                     }`}
                   >
                     {sec.emailDeliverability.dmarcPolicy}
+                    {sec.emailDeliverability.dmarcHasReporting ? " · RUA" : ""}
                   </span>
                 </div>
               </div>
               <div className="rounded-lg border border-slate-200 p-3">
-                <div className="font-semibold text-slate-800">DKIM Selectors Detected</div>
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-slate-800">DKIM / Advanced Mail Trust</span>
+                  <div className="flex gap-1.5 text-[10px] font-semibold">
+                    {sec.emailDeliverability.hasMtaSts && (
+                      <span className="rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-emerald-700">
+                        MTA-STS
+                      </span>
+                    )}
+                    {sec.emailDeliverability.hasBimi && (
+                      <span className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-blue-700">
+                        BIMI
+                      </span>
+                    )}
+                  </div>
+                </div>
                 <div className="mt-0.5 text-slate-600">
                   {sec.emailDeliverability.dkimSelectorsFound.join(", ") ||
-                    "None of the standard selectors matched"}
+                    "None of the 19 common B2B ESP selectors matched"}
                 </div>
               </div>
               {sec.dnsTechStack && sec.dnsTechStack.length > 0 && (
