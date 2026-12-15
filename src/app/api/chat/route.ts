@@ -1,3 +1,5 @@
+import { privateAnswer } from "@/lib/sales/answers";
+import { withReport } from "@/lib/sales/meter";
 import { z } from "zod";
 import { answerReportQuestion } from "@/lib/analyst";
 import { checkRateLimit, getClientSession } from "@/lib/auth";
@@ -23,12 +25,22 @@ export async function POST(request: Request) {
     return Response.json({ error: "Report unavailable." }, { status: 404 });
   if (!checkRateLimit("chat:" + session.sessionId, 30, 60000).allowed)
     return Response.json({ error: "Please wait a minute before asking again." }, { status: 429 });
+  if (session.isAdmin) {
+    const local = await privateAnswer(reportId, question);
+    if (local)
+      return Response.json(
+        { answer: local, mode: "evidence" },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+  }
   return Response.json(
-    await answerReportQuestion(
-      session.isAdmin ? report : stripReportForClient(report),
-      question,
-      history,
-      session.isAdmin,
+    await withReport(reportId, () =>
+      answerReportQuestion(
+        session.isAdmin ? report : stripReportForClient(report),
+        question,
+        session.isAdmin ? [] : history,
+        session.isAdmin,
+      ),
     ),
   );
 }

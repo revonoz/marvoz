@@ -136,6 +136,9 @@ export interface SecurityResult {
     mxProvider: string;
     hasSpf: boolean;
     spfRecord: string;
+    dnsUnknown?: string[];
+    spfEstimate?: number;
+    spfIncomplete?: boolean;
     spfLookupCount?: number;
     spfStrictness?: "strict" | "softfail" | "neutral" | "permissive" | "invalid" | "missing";
     hasDmarc: boolean;
@@ -267,6 +270,7 @@ export interface WebResearchNewsItem {
 }
 
 export interface WebResearchSource {
+  description?: string;
   title: string;
   url: string;
 }
@@ -356,7 +360,7 @@ export interface BuyingCommitteeReadiness {
 
 export interface PipelineLeakModel {
   estimatedConversionDragPct: number;
-  outboundDeliverabilityRisk: "Low" | "Moderate" | "High";
+  outboundDeliverabilityRisk: "Unknown" | "Low" | "Moderate" | "High";
   defaultDealSizeUsd: number;
   defaultMonthlyVisitors: number;
   drivers: string[];
@@ -378,6 +382,14 @@ export interface LockedFixTeaser {
 }
 
 export interface LeadSubmission {
+  visitorCompany?: string;
+  role?: string;
+  phone?: string;
+  challenge?: string;
+  preference?: string;
+  preferredTime?: string;
+  requestType?: string;
+  consent?: boolean;
   id: string;
   reportId: string;
   domain: string;
@@ -409,7 +421,7 @@ export interface PositioningAudit {
 export interface GtmDimensionScore {
   score: number;
   grade: Grade;
-  verdict: "Strong" | "Developing" | "Needs Attention";
+  verdict: "Unknown" | "Strong" | "Developing" | "Needs Attention";
   summary: string;
   signals: string[];
 }
@@ -464,6 +476,7 @@ export interface CompetitorSummary {
   categoryScores: Record<CategoryKey, number>;
   highlights: string[];
   discoverySource?: string;
+  emailUnverified?: boolean;
   ageUnverified?: boolean;
   socialUnverified?: boolean;
   capabilities?: CompetitorCapabilities;
@@ -471,6 +484,7 @@ export interface CompetitorSummary {
 }
 
 export interface FullReport {
+  guidance?: import("./sales/model").Guidance;
   id: string;
   createdAt: string;
   ownerSessionId?: string;
@@ -487,7 +501,7 @@ export interface FullReport {
     digitalAge: DigitalAgeResult;
     webResearch?: WebResearchResult;
   };
-  scoring: AiScoringResult;
+  scoring: Omit<AiScoringResult, "buyingCommittee"> & { buyingCommittee?: BuyingCommitteeReadiness };
   competitors: CompetitorSummary[];
   evidence?: Evidence[]; // Admin-only score breakdown.
   visual?: VisualAudit;

@@ -5,6 +5,8 @@ import { getGradeBadgeClass } from "./ScoreRing";
 export function EmailDetails({ report }: { report: FullReport }) {
   const { scoring } = report;
   const sec = report.analyzers.security;
+  const mail = sec.emailDeliverability,
+    unknown = (k: string) => mail.dnsUnknown?.includes(k);
   return (
     <>
       {" "}
@@ -26,7 +28,9 @@ export function EmailDetails({ report }: { report: FullReport }) {
           <span
             className={`rounded-full border px-3 py-1 text-sm font-bold ${getGradeBadgeClass(scoring.categories.security.grade)}`}
           >
-            {scoring.categories.security.score}/100 · {scoring.categories.security.grade}
+            {scoring.categories.security.weight
+              ? scoring.categories.security.score + "/100 · " + scoring.categories.security.grade
+              : "Incomplete checks"}
           </span>
         </div>
 
@@ -74,7 +78,7 @@ export function EmailDetails({ report }: { report: FullReport }) {
             <div className="space-y-2.5 text-xs">
               <div className="rounded-lg border border-slate-200 p-3">
                 <div className="font-semibold text-slate-800">MX Provider</div>
-                <div className="mt-0.5 text-slate-600">{sec.emailDeliverability.mxProvider}</div>
+                <div className="mt-0.5 text-slate-600">{unknown("MX") ? "Unknown" : mail.mxProvider}</div>
               </div>
               <div className="rounded-lg border border-slate-200 p-3">
                 <div className="flex items-center justify-between">
@@ -89,11 +93,17 @@ export function EmailDetails({ report }: { report: FullReport }) {
                           : "font-semibold text-emerald-700"
                     }
                   >
-                    {!sec.emailDeliverability.hasSpf
-                      ? "Missing"
-                      : sec.emailDeliverability.spfStrictness === "invalid"
-                        ? `PermError (${sec.emailDeliverability.spfLookupCount}/10 lookups)`
-                        : `Active${sec.emailDeliverability.spfLookupCount !== undefined ? ` (${sec.emailDeliverability.spfLookupCount}/10 lookups)` : ""}`}
+                    {unknown("SPF")
+                      ? "Unknown"
+                      : !mail.hasSpf
+                        ? "No record observed"
+                        : (mail.spfStrictness === "invalid" ? "Review configuration" : "Record present") +
+                          (mail.spfEstimate != null
+                            ? " · " +
+                              mail.spfEstimate +
+                              " estimated lookups" +
+                              (mail.spfIncomplete ? " (partial)" : "")
+                            : "")}
                   </span>
                 </div>
               </div>
@@ -108,7 +118,7 @@ export function EmailDetails({ report }: { report: FullReport }) {
                         : "text-amber-700"
                     }`}
                   >
-                    {sec.emailDeliverability.dmarcPolicy}
+                    {unknown("DMARC") ? "Unknown" : mail.dmarcPolicy}
                     {sec.emailDeliverability.dmarcHasReporting ? " · RUA" : ""}
                   </span>
                 </div>
@@ -130,8 +140,9 @@ export function EmailDetails({ report }: { report: FullReport }) {
                   </div>
                 </div>
                 <div className="mt-0.5 text-slate-600">
-                  {sec.emailDeliverability.dkimSelectorsFound.join(", ") ||
-                    "None of the 19 common B2B ESP selectors matched"}
+                  {unknown("DKIM")
+                    ? "Unknown"
+                    : mail.dkimSelectorsFound.join(", ") || "None of the 19 common B2B ESP selectors matched"}
                 </div>
               </div>
               {sec.dnsTechStack && sec.dnsTechStack.length > 0 && (

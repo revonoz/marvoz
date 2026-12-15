@@ -1,3 +1,4 @@
+import { withReport } from "./sales/meter";
 import { randomUUID } from "node:crypto";
 import { db, transaction } from "./db";
 import { analyze } from "./analyze";
@@ -57,7 +58,9 @@ export async function executeJob(id: string, notify?: (e: ProgressEvent) => void
   try {
     const { input, invite, reportOwner } = JSON.parse(String(job.input));
     if (!(await getReport(id))) {
-      const { report, images } = await analyze(input, reportOwner || String(job.owner), invite, id, send);
+      const { report, images } = await withReport(id, () =>
+        analyze(input, reportOwner || String(job.owner), invite, id, send),
+      );
       if (!sql.prepare("SELECT 1 FROM jobs WHERE id=? AND lease=?").get(id, lease)) return;
       await saveReport(report, images);
     }

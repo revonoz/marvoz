@@ -1,3 +1,4 @@
+import { metered } from "./sales/meter";
 import { providerKey } from "./vault";
 
 export const searchProviders = ["serpapi", "exa", "firecrawl"] as const;
@@ -9,25 +10,29 @@ export async function providerRequest(provider: Exclude<SearchProvider, "serpapi
   const fire = provider === "firecrawl";
   const headers = new Headers({ "Content-Type": "application/json" });
   headers.set(fire ? "Authorization" : "x-api-key", fire ? "Bearer " + key : key);
-  const res = await fetch(fire ? "https://api.firecrawl.dev/v2/scrape" : "https://api.exa.ai/search", {
-    method: "POST",
-    headers,
-    cache: "no-store",
-    redirect: "error",
-    signal: AbortSignal.timeout(fire ? 15000 : 8000),
-    body: JSON.stringify(payload),
-  }).catch(() => {
-    throw new SearchError("Provider timed out or could not connect. Retry shortly.");
+  return metered(provider, JSON.stringify(payload), async () => {
+    const res = await fetch(fire ? "https://api.firecrawl.dev/v2/scrape" : "https://api.exa.ai/search", {
+      method: "POST",
+      headers,
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(fire ? 15000 : 8000),
+      body: JSON.stringify(payload),
+    }).catch(() => {
+      throw new SearchError("Provider timed out or could not connect. Retry shortly.");
+    });
+    if (!res.ok)
+      throw new SearchError(
+        [401, 403].includes(res.status)
+          ? "Key rejected. Check the key and API permissions."
+          : [402, 429].includes(res.status)
+            ? "Check provider credits and rate limits."
+            : "Provider service unavailable. Try again later.",
+      );
+    const data = await res.json();
+    if (!data || data.success === false) throw new SearchError("Provider returned no data.");
+    return data;
   });
-  if (!res.ok)
-    throw new SearchError(
-      [401, 403].includes(res.status)
-        ? "Key rejected. Check the key and API permissions."
-        : [402, 429].includes(res.status)
-          ? "Check provider credits and rate limits."
-          : "Provider service unavailable. Try again later.",
-    );
-  return res.json().catch(() => null);
 }
 export async function requestSearch(key: string, query: string, limit = 8, includeDomains?: string[]) {
   const data = await providerRequest("exa", key, {

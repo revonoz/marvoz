@@ -7,6 +7,7 @@ async function main() {
   const tmp = mkdtempSync(join(tmpdir(), "marvoz-test-"));
   Object.assign(process.env, {
     MARVOZ_DATA_DIR: tmp,
+    MARVOZ_WORKER: "off",
     ADMIN_ACCESS_CODE: randomBytes(24).toString("hex"),
     CLIENT_ACCESS_CODE: randomBytes(20).toString("hex"),
     MARVOZ_SECRET: randomBytes(32).toString("hex"),

@@ -450,6 +450,11 @@ export default function HomePage() {
                   Send the desktop screenshot to Gemini for a brief conversion analysis
                 </label>
               )}
+              <p className="mt-3 px-2 pb-1 text-[11px] text-[#555E5B]">
+                Marvoz uses search, crawling and AI providers to research public company information. We retain the
+                report and a private company record for sales review until deleted. A scan does not subscribe you
+                to outreach. Contact details are optional and used to respond to your request.
+              </p>
             </form>
 
             {scanError && (

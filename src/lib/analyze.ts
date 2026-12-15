@@ -82,6 +82,7 @@ async function competitor(input: string, source?: string): Promise<CompetitorSum
       >,
       highlights: score.topStrengths.slice(0, 3),
       socialUnverified: !score.categories.socialFootprint.weight,
+      emailUnverified: !score.categories.security.weight,
       ageUnverified: !score.categories.digitalAge.weight,
       capabilities: {
         selfServeBooking:
@@ -94,8 +95,9 @@ async function competitor(input: string, source?: string): Promise<CompetitorSum
           facts.websiteInfo.trust.hasCustomerLogos ||
           facts.websiteInfo.trust.hasTestimonials,
         enforcedDmarc:
-          facts.security.emailDeliverability.dmarcPolicy === "reject" ||
-          facts.security.emailDeliverability.dmarcPolicy === "quarantine",
+          !!score.categories.security.weight &&
+          (facts.security.emailDeliverability.dmarcPolicy === "reject" ||
+            facts.security.emailDeliverability.dmarcPolicy === "quarantine"),
         abmOrAdPixels:
           facts.digitalFootprint.martech.adPixels.length > 0 ||
           (facts.digitalFootprint.martech.abmAndIntent?.length || 0) > 0,

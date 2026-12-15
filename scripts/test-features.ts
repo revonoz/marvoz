@@ -330,6 +330,7 @@ export async function testFeatures(target: ResolvedTarget, fixture: AnalyzerBund
     analyzers: { ...analyzers, digitalFootprint: { ...fixture.digitalFootprint, hasLlmsTxt: true } },
   });
   assert.equal(rescanned.previousReportId, report.id);
+  await (await import("./test-sales")).testSales(report);
   for (let i = 0; i < 102; i++)
     await saveReport({ ...report, id: "unrelated-" + i, ownerSessionId: "other", inviteCode: "other" });
   assert.equal((await listReports(150, "other")).length, 102);

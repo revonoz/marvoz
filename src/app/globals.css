@@ -345,3 +345,33 @@ h3 {
 section[id],details[id] {scroll-margin-top:10rem}
 @media(max-width:640px){.gtm-btn{padding:7px 10px;font-size:11px}}
 @media print {.audit-panel{break-inside:auto}.audit-panel article{break-inside:avoid}}
+.sales{display:grid;gap:1rem;min-width:0;font-size:.875rem;color:var(--text)}
+.sales h2{font-size:1.5rem;font-weight:650;letter-spacing:-.03em}
+.sales h3{font-size:1rem;font-weight:650;color:var(--accent)}
+.sales small,.sales p{color:var(--text-muted);line-height:1.6}
+.sales small{display:block;font-size:.76rem}
+.sales article,.sales .sheet{border:1px solid var(--border);border-radius:16px;background:white;padding:clamp(14px,2vw,22px);min-width:0;overflow-wrap:anywhere}
+.sales article{border-radius:12px;padding:16px}
+.sales article + article{margin-top:.6rem}
+.sales a:not(.gtm-btn){color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.sales .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:.85rem}
+.sales label{display:block;font-size:.78rem;font-weight:550}
+.sales :is(input:not([type=checkbox]),textarea,select){display:block;width:100%;margin-top:5px;padding:.55rem .7rem;border:1px solid var(--border);background:white;color:var(--text);border-radius:9px;font:inherit;font-weight:400;min-width:0}
+.sales input[type=checkbox]{accent-color:var(--accent);vertical-align:middle;margin-right:.45rem}
+.sales .row{display:flex;gap:.55rem;flex-wrap:wrap;align-items:center}
+.sales summary{cursor:pointer;font-weight:600}
+.sales table{width:100%;font-size:.8rem;text-align:left;white-space:nowrap}
+.sales :is(th,td){padding:.75rem;border-bottom:1px solid var(--border)}
+.sales th{color:var(--text-muted);font-weight:500}
+.sales tbody tr:hover{background:var(--bg)}
+.sales .kicker{font:600 .7rem var(--font-mono,monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.sales [aria-pressed=true]{background:var(--accent);color:white;border-color:var(--accent)}
+#admin-ai,#admin-invites,#admin-search-history,#admin-leads{scroll-margin-top:100px}
+@media print{
+.sales{display:block}
+.sales .sheet{margin-bottom:16px}
+.sales .dossier[hidden]{display:block}
+.sales article{break-inside:avoid}
+.sales a[href^=http]::after{content:" " attr(href);font-size:9px}
+.sales .row{gap:.35rem}
+}

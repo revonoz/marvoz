@@ -22,7 +22,17 @@ export function db() {
       CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY, owner TEXT, domain TEXT, created TEXT, body TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS by_owner ON reports(owner, created DESC);
       CREATE INDEX IF NOT EXISTS by_site ON reports(owner, domain, created DESC);
+      CREATE TABLE IF NOT EXISTS prospects(domain TEXT PRIMARY KEY,latest TEXT NOT NULL,updated TEXT NOT NULL,account TEXT NOT NULL DEFAULT '{}');
+      CREATE TABLE IF NOT EXISTS private_research(report TEXT PRIMARY KEY REFERENCES reports(id) ON DELETE CASCADE,domain TEXT NOT NULL, state TEXT NOT NULL, updated INTEGER NOT NULL,extended INTEGER DEFAULT 0,body TEXT,lease TEXT,attempt INTEGER DEFAULT 0);
+      CREATE INDEX IF NOT EXISTS research_queue ON private_research(state,updated);
+      CREATE TABLE IF NOT EXISTS usage_log(id INTEGER PRIMARY KEY,report TEXT,provider TEXT,at INTEGER,status TEXT,cost REAL,tokens INTEGER);
+      CREATE INDEX IF NOT EXISTS by_company_time ON reports(domain,created DESC);
+      CREATE INDEX IF NOT EXISTS research_domain ON private_research(domain,state,updated);
+      CREATE INDEX IF NOT EXISTS usage_report ON usage_log(report,provider);
+      CREATE INDEX IF NOT EXISTS usage_month ON usage_log(provider,at);
+      CREATE TABLE IF NOT EXISTS source_cache(key TEXT PRIMARY KEY,at INTEGER,body TEXT);
       CREATE TABLE IF NOT EXISTS leads(id TEXT PRIMARY KEY, created TEXT, body TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS leads_report ON leads(json_extract(body,'$.reportId'));
       CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, owner TEXT, invite TEXT, admin INTEGER, expires INTEGER, version TEXT);
       CREATE TABLE IF NOT EXISTS shares(hash TEXT PRIMARY KEY, report TEXT UNIQUE REFERENCES reports(id) ON DELETE CASCADE, expires INTEGER);
       CREATE TABLE IF NOT EXISTS limits(bucket TEXT, at INTEGER);
@@ -67,6 +77,9 @@ export function db() {
       }
       sql.exec("INSERT INTO settings VALUES('imported','true')");
     }
+    sql.exec(
+      "INSERT OR IGNORE INTO prospects(domain,latest,updated) SELECT domain,id,created FROM reports ORDER BY created DESC",
+    );
     sql.exec("COMMIT");
     connection = sql;
     return sql;

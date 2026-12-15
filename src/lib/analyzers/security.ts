@@ -212,6 +212,48 @@ const DKIM_SELECTORS = [
   "zendesk1",
 ];
 
+// Count potential evaluated terms, stopping at an unconditional all. This
+// bounds expansion, not a verdict on any particular sender's SPF result.
+export async function estimateSpf(record: string, lookup = (host: string) => dns.resolveTxt(host)) {
+  let count = 0,
+    incomplete = false;
+  const until = Date.now() + 3500;
+  async function walk(line: string, ancestors: string[]) {
+    const terms = line.toLowerCase().split(/\s+/).slice(1);
+    for (const token of [
+      ...terms.filter((t) => !t.startsWith("redirect=")),
+      ...terms.filter((t) => t.startsWith("redirect=")),
+    ]) {
+      const t = token.replace(/^[+?~-]/, "");
+      if (t === "all") break;
+      if (!/^(include:|redirect=|a(?:[:/]|$)|mx(?:[:/]|$)|ptr(?:[:/]|$)|exists:)/.test(t)) continue;
+      if (++count > 10) return;
+      if (!/^(include:|redirect=)/.test(t)) continue;
+      const host = t.split(/[:=]/)[1];
+      if (!/^[a-z0-9_.-]+\.[a-z]{2,}$/.test(host) || ancestors.includes(host) || Date.now() >= until) {
+        incomplete = true;
+        continue;
+      }
+      try {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const records = await Promise.race([
+          lookup(host),
+          new Promise<string[][]>((_, reject) => {
+            timer = setTimeout(() => reject(Error()), Math.min(1100, until - Date.now()));
+          }),
+        ]).finally(() => clearTimeout(timer));
+        const nested = records.map((r) => r.join("")).filter((l) => /^v=spf1\b/i.test(l));
+        if (nested.length !== 1) incomplete = true;
+        else await walk(nested[0], [...ancestors, host]);
+        if (count > 10) return;
+      } catch {
+        incomplete = true;
+      }
+    }
+  }
+  await walk(record, []);
+  return { count, incomplete };
+}
 export function parseSpfPosture(spfRecord: string): {
   lookupCount: number;
   strictness: NonNullable<SecurityResult["emailDeliverability"]["spfStrictness"]>;
@@ -271,12 +313,17 @@ export async function analyzeSecurity(
 ): Promise<SecurityResult> {
   const isHttps = (finalUrl || target.url).toLowerCase().startsWith("https://");
 
+  const failed = new Set<string>();
+  const unavailable = (key: string) => (err: NodeJS.ErrnoException) => {
+    if (!["ENODATA", "ENOTFOUND"].includes(err.code || "")) failed.add(key);
+    return [] as never[];
+  };
   const [tlsResult, redirectsToHttps, mxRes, txtRes, dmarcRes, mtaStsRes, bimiRes, dkimRes] = await Promise.all([
     checkTlsCert(target.domain),
     checkHttpToHttpsRedirect(target.domain),
-    dns.resolveMx(target.rootDomain).catch(() => []),
-    dns.resolveTxt(target.rootDomain).catch(() => []),
-    dns.resolveTxt(`_dmarc.${target.rootDomain}`).catch(() => []),
+    dns.resolveMx(target.rootDomain).catch(unavailable("MX")),
+    dns.resolveTxt(target.rootDomain).catch(unavailable("SPF")),
+    dns.resolveTxt(`_dmarc.${target.rootDomain}`).catch(unavailable("DMARC")),
     dns.resolveTxt(`_mta-sts.${target.rootDomain}`).catch(() => []),
     dns.resolveTxt(`default._bimi.${target.rootDomain}`).catch(() => []),
     Promise.all(
@@ -285,7 +332,8 @@ export async function analyzeSecurity(
           const recs = await dns.resolveTxt(`${sel}._domainkey.${target.rootDomain}`);
           const joined = recs.map((r) => r.join("")).join(" ");
           return joined.toLowerCase().includes("v=dkim1") || joined.length > 20 ? sel : null;
-        } catch {
+        } catch (error) {
+          unavailable("DKIM")(error as NodeJS.ErrnoException);
           try {
             const cname = await dns.resolveCname(`${sel}._domainkey.${target.rootDomain}`);
             return cname.length > 0 ? sel : null;
@@ -325,16 +373,24 @@ export async function analyzeSecurity(
   const mxRecords = mxRes
     .sort((a, b) => a.priority - b.priority)
     .map((r) => r.exchange)
+    .filter((host) => !!host && host !== ".")
     .slice(0, 5);
   const mxProvider = identifyMxProvider(mxRecords);
 
   const flatTxt = txtRes.map((chunks) => chunks.join(""));
-  const spfRecord = flatTxt.find((t) => t.toLowerCase().startsWith("v=spf1")) || "";
+  const spfRecord = flatTxt.find((t) => /^v=spf1\b/i.test(t)) || "";
   const spfParsed = parseSpfPosture(spfRecord);
+  const estimate = await estimateSpf(spfRecord);
+  if (flatTxt.filter((t) => /^v=spf1\b/i.test(t)).length > 1) spfParsed.strictness = "invalid";
 
   const flatDmarc = dmarcRes.map((chunks) => chunks.join(""));
-  const dmarcRecord = flatDmarc.find((t) => t.toLowerCase().startsWith("v=dmarc1")) || "";
+  const dmarcRecord = flatDmarc.find((t) => /^v=dmarc1\b/i.test(t)) || "";
   const dmarcParsed = parseDmarcDetails(dmarcRecord);
+  if (
+    flatDmarc.filter((t) => /^v=dmarc1\b/i.test(t)).length > 1 ||
+    (dmarcRecord && !/;\s*p\s*=\s*(reject|none|quarantine)\b/i.test(dmarcRecord))
+  )
+    failed.add("DMARC");
 
   const hasMtaSts = mtaStsRes.map((c) => c.join("")).some((t) => /^v=stsv1\b/i.test(t.trim()));
   const hasBimi = bimiRes.map((c) => c.join("")).some((t) => /^v=bimi1\b/i.test(t.trim()));
@@ -350,6 +406,9 @@ export async function analyzeSecurity(
     emailDeliverability: {
       mxRecords,
       mxProvider,
+      dnsUnknown: [...failed].filter((k) => k !== "DKIM" || !dkimSelectorsFound.length),
+      spfEstimate: estimate.count,
+      spfIncomplete: estimate.incomplete,
       hasSpf: Boolean(spfRecord),
       spfRecord,
       spfLookupCount: spfParsed.lookupCount,

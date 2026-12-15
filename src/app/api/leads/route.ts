@@ -1,9 +1,25 @@
 import { NextResponse } from "next/server";
-import { getClientSession, isAdminAuthenticated } from "@/lib/auth";
+import { z } from "zod";
+import { checkRateLimit, getClientSession, isAdminAuthenticated } from "@/lib/auth";
 import { listLeads, saveLead } from "@/lib/leads";
 import { canSessionAccessReport, getReport } from "@/lib/storage";
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const field = z.string().trim().min(1).max(180);
+const schema = z
+  .object({
+    reportId: field,
+    email: z.string().trim().email().max(254).toLowerCase(),
+    name: field,
+    visitorCompany: field,
+    role: field,
+    challenge: z.string().trim().min(1).max(1400),
+    preferredTime: z.string().trim().max(180).default(""),
+    preference: z.enum(["Email", "Phone"]),
+    phone: z.string().trim().max(40).default(""),
+    consent: z.literal(true),
+    requestType: z.enum(["Strategy session", "Growth roadmap"]),
+  })
+  .refine((v) => v.preference !== "Phone" || /\d{5,}/.test(v.phone.replace(/\D/g, "")));
 
 export async function GET(request: Request) {
   const admin = await isAdminAuthenticated(request);
@@ -20,34 +36,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
-    const body = (await request.json()) as {
-      reportId?: string;
-      email?: string;
-      name?: string;
-    };
-
-    const reportId = (body.reportId || "").trim();
-    const email = (body.email || "").trim().toLowerCase();
-    const name = (body.name || "").trim();
-
-    if (!reportId) {
-      return NextResponse.json({ error: "reportId is required." }, { status: 400 });
-    }
-    if (!email || !EMAIL_REGEX.test(email)) {
-      return NextResponse.json({ error: "Please enter a valid work email address." }, { status: 400 });
-    }
-
+    if (!checkRateLimit("lead:" + session.sessionId, 6, 60000).allowed)
+      return NextResponse.json({ error: "Please wait a minute before trying again." }, { status: 429 });
+    const parsed = schema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success)
+      return NextResponse.json({ error: "Check your contact details and consent." }, { status: 400 });
+    const { reportId } = parsed.data;
     const report = await getReport(reportId);
     if (!report || !canSessionAccessReport(report, session)) {
       return NextResponse.json({ error: "Report not found." }, { status: 404 });
     }
 
     const lead = await saveLead({
-      reportId,
+      ...parsed.data,
       domain: report.target.domain,
       companyName: report.target.companyName,
-      email,
-      name: name || "Client",
     });
 
     // Optional instant Slack/webhook alert (non-blocking, never fails lead capture)
@@ -58,7 +61,7 @@ export async function POST(request: Request) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          text: `New B2B Audit Meeting Request: ${lead.name} (${lead.email}) unlocked fixes for ${report.target.companyName} (${report.target.domain}) — ${report.scoring.overallScore}/100 (${report.scoring.grade}) [${industry}]`,
+          text: `New ${lead.requestType} request from ${lead.name} (${lead.email}) regarding ${report.target.companyName} (${report.target.domain}) — ${report.scoring.overallScore}/100 (${report.scoring.grade}) [${industry}]`,
           companyName: report.target.companyName,
           domain: report.target.domain,
           industry,
@@ -72,7 +75,7 @@ export async function POST(request: Request) {
       }).catch(() => {});
     }
 
-    return NextResponse.json({ ok: true, lead }, { status: 201 });
+    return NextResponse.json({ ok: true }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Failed to save meeting request." }, { status: 500 });
   }

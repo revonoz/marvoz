@@ -180,7 +180,7 @@ export async function analyzeWebResearch(target: ResolvedTarget): Promise<WebRes
           available: true,
           searchProvider: search.provider,
           searchQueriesUsed: [search.query],
-          sources: search.hits.map(({ title, url }) => ({ title, url })),
+          sources: search.hits.map(({ title, url, description }) => ({ title, url, description })),
         }
       : emptyResult(reason);
   if (!geminiKey()) return fallback("Configure a search provider or Gemini for web research.");
@@ -226,7 +226,8 @@ CRITICAL: Return ONLY a raw JSON object matching this exact structure (no markdo
     const groundingMeta = response.candidates?.[0]?.groundingMetadata;
     const rawChunks = groundingMeta?.groundingChunks || [];
     const seenUrls = new Set<string>();
-    const sources: WebResearchSource[] = search?.hits.map(({ title, url }) => ({ title, url })) ?? [];
+    const sources: WebResearchSource[] =
+      search?.hits.map(({ title, url, description }) => ({ title, url, description })) ?? [];
     for (const chunk of search ? [] : rawChunks) {
       const uri = chunk.web?.uri?.trim();
       if (!uri || !/^https?:\/\//i.test(uri) || seenUrls.has(uri)) continue;

@@ -110,17 +110,27 @@ async function probePath(baseUrl: string, path: string): Promise<KeyPageProbe> {
 export function extractBrandNameFromHtml(html: string, fallbackName: string, rootDomain: string): string {
   if (!html) return fallbackName;
   const $ = cheerio.load(html);
-  const stem = rootDomain.split(".")[0].toLowerCase().replace(/[^a-z0-9]/g, "");
+  const stem = rootDomain
+    .split(".")[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
   const clean = (raw: unknown) =>
     typeof raw === "string"
       ? raw
           .replace(/\s+/g, " ")
-          .replace(/\s*(?:©|®|™|\b(?:all rights reserved|inc\.?|llc|ltd\.?|pvt\.?\s*ltd\.?|gmbh|corp\.?))\s*$/gi, "")
+          .replace(
+            /\s*(?:©|®|™|\b(?:all rights reserved|inc\.?|llc|ltd\.?|pvt\.?\s*ltd\.?|gmbh|corp\.?))\s*$/gi,
+            "",
+          )
           .trim()
       : "";
   const plausible = (candidate: string) => {
     if (candidate.length < 2 || candidate.length > 48) return false;
-    if (/^(home|welcome|index|official site|official website|untitled|page not found|just a moment)$/i.test(candidate))
+    if (
+      /^(home|welcome|index|official site|official website|untitled|page not found|just a moment)$/i.test(
+        candidate,
+      )
+    )
       return false;
     if (candidate.split(/\s+/).length > 5) return false;
     return true;
@@ -173,19 +183,31 @@ export function extractBrandNameFromHtml(html: string, fallbackName: string, roo
       .split(/\s+(?:[|—–·•]|-\s|\s-)\s+|\s*[|—–]\s*/)
       .map((s) => clean(s))
       .filter(plausible);
-    const matching = segments.find((s) => stem.length >= 2 && s.toLowerCase().replace(/[^a-z0-9]/g, "").includes(stem));
+    const matching = segments.find(
+      (s) =>
+        stem.length >= 2 &&
+        s
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, "")
+          .includes(stem),
+    );
     if (matching) return matching;
   }
 
   // 4. Footer copyright brand
   const footerText = $("footer").text().replace(/\s+/g, " ");
-  const copyMatch = footerText.match(/(?:©|copyright)\s*(?:20\d{2}\s*[-–]?\s*)?(?:20\d{2}\s+)?([A-Z][A-Za-z0-9&.\- ]{1,40}?)(?:\.|,|\||all rights|\s{2,}|$)/i);
+  const copyMatch = footerText.match(
+    /(?:©|copyright)\s*(?:20\d{2}\s*[-–]?\s*)?(?:20\d{2}\s+)?([A-Z][A-Za-z0-9&.\- ]{1,40}?)(?:\.|,|\||all rights|\s{2,}|$)/i,
+  );
   if (copyMatch) {
     const candidate = clean(copyMatch[1]);
     if (
       plausible(candidate) &&
       stem.length >= 2 &&
-      candidate.toLowerCase().replace(/[^a-z0-9]/g, "").includes(stem)
+      candidate
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "")
+        .includes(stem)
     ) {
       return candidate;
     }
@@ -342,8 +364,14 @@ export async function analyzeWebsiteInfo(
     { canonical: "/services", regex: /^\/(services|what-we-do|offerings|expertise)\/?$/i },
     { canonical: "/products", regex: /^\/(products?|platform|hardware|modules)\/?$/i },
     { canonical: "/security", regex: /^\/(security|trust|trust-center|compliance|privacy-and-security)\/?$/i },
-    { canonical: "/contact", regex: /^\/(contact(?:-us)?|get-in-touch|book-a-demo|demo|request-quote|rfq|inquire)\/?$/i },
-    { canonical: "/case-studies", regex: /^\/(case-studies|work|our-work|portfolio|projects|success-stories)\/?$/i },
+    {
+      canonical: "/contact",
+      regex: /^\/(contact(?:-us)?|get-in-touch|book-a-demo|demo|request-quote|rfq|inquire)\/?$/i,
+    },
+    {
+      canonical: "/case-studies",
+      regex: /^\/(case-studies|work|our-work|portfolio|projects|success-stories)\/?$/i,
+    },
     { canonical: "/customers", regex: /^\/(customers|clients|testimonials|partners)\/?$/i },
     { canonical: "/careers", regex: /^\/(careers|jobs|join-us|we-are-hiring)\/?$/i },
   ];
@@ -359,7 +387,8 @@ export async function analyzeWebsiteInfo(
   $("a[href]").each((_, el) => {
     try {
       const rawHref = ($(el).attr("href") || "").trim();
-      if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("mailto:") || rawHref.startsWith("tel:")) return;
+      if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("mailto:") || rawHref.startsWith("tel:"))
+        return;
       const link = new URL(rawHref, page.finalUrl);
       if (link.origin !== pageOrigin) return;
       for (const spec of NAV_SYNONYMS) {
@@ -500,12 +529,17 @@ export async function analyzeWebsiteInfo(
 
   if (rawHtmlLower.includes("tidio.co")) chatTools.push("Tidio");
   if (rawHtmlLower.includes("livechatinc.com")) chatTools.push("LiveChat");
-  if (rawHtmlLower.includes("freshchat") || rawHtmlLower.includes("wchat.freshchat.com")) chatTools.push("Freshchat");
+  if (rawHtmlLower.includes("freshchat") || rawHtmlLower.includes("wchat.freshchat.com"))
+    chatTools.push("Freshchat");
   if (rawHtmlLower.includes("tawk.to")) chatTools.push("Tawk.to");
 
   // JS-embedded lead-capture form builders (often render without static <form> tags)
   const embeddedFormTools: string[] = [];
-  if (rawHtmlLower.includes("hbspt.forms.create") || rawHtmlLower.includes("js.hsforms.net") || rawHtmlLower.includes("hs-form"))
+  if (
+    rawHtmlLower.includes("hbspt.forms.create") ||
+    rawHtmlLower.includes("js.hsforms.net") ||
+    rawHtmlLower.includes("hs-form")
+  )
     embeddedFormTools.push("HubSpot Forms");
   if (rawHtmlLower.includes("mktoforms2") || rawHtmlLower.includes("mktoform"))
     embeddedFormTools.push("Marketo Forms");
@@ -524,16 +558,25 @@ export async function analyzeWebsiteInfo(
   if (rawHtmlLower.includes("storylane.io")) interactiveDemoTools.push("Storylane");
   if (rawHtmlLower.includes("arcade.software")) interactiveDemoTools.push("Arcade");
   if (rawHtmlLower.includes("supademo.com")) interactiveDemoTools.push("Supademo");
-  if (rawHtmlLower.includes("walnut.io") || rawHtmlLower.includes("onwalnut.com")) interactiveDemoTools.push("Walnut");
+  if (rawHtmlLower.includes("walnut.io") || rawHtmlLower.includes("onwalnut.com"))
+    interactiveDemoTools.push("Walnut");
   if (rawHtmlLower.includes("consensus.app") || rawHtmlLower.includes("goconsensus.com"))
     interactiveDemoTools.push("Consensus");
   if (rawHtmlLower.includes("tourial.com")) interactiveDemoTools.push("Tourial");
 
   const forms = $("form");
-  const formCount = forms.length + (forms.length === 0 && embeddedFormTools.length > 0 ? 1 : 0);
+  const salesForms = forms.filter(
+    (_, el) =>
+      !/search|subscribe|newsletter|career|apply|login|sign.in|job.application/i.test(
+        [$(el).attr("action"), $(el).attr("id"), $(el).attr("role"), $(el).find("button").text()].join(" "),
+      ),
+  );
+  const formCount = salesForms.length + (salesForms.length === 0 && embeddedFormTools.length > 0 ? 1 : 0);
   let maxFormFields = 0;
-  forms.each((_, form) => {
-    const count = $(form).find('input:not([type="hidden"]):not([type="submit"]), select, textarea').length;
+  salesForms.each((_, form) => {
+    const count = $(form).find(
+      'input:not([type="hidden"],[type="submit"],[type="button"],[type="reset"],[disabled]), select:not([disabled]), textarea:not([disabled])',
+    ).length;
     if (count > maxFormFields) maxFormFields = count;
   });
 
@@ -612,18 +655,21 @@ export async function analyzeWebsiteInfo(
   if (rawHtmlLower.includes("bamboohr.com")) atsTools.push("BambooHR");
   if (rawHtmlLower.includes("smartrecruiters.com")) atsTools.push("SmartRecruiters");
   if (rawHtmlLower.includes("myworkdayjobs.com")) atsTools.push("Workday");
-  if (rawHtmlLower.includes("rippling-ats") || rawHtmlLower.includes("ats.rippling.com")) atsTools.push("Rippling ATS");
+  if (rawHtmlLower.includes("rippling-ats") || rawHtmlLower.includes("ats.rippling.com"))
+    atsTools.push("Rippling ATS");
   if (rawHtmlLower.includes("teamtailor.com")) atsTools.push("Teamtailor");
   if (rawHtmlLower.includes("recruitee.com")) atsTools.push("Recruitee");
 
   let hiringFocus: NonNullable<WebsiteInfoResult["growth"]["hiringFocus"]> = "Unverified";
   if (careersPageExists || atsTools.length > 0) {
-    const gtmRoleMatch = /\b(account executive|sdr|bdr|sales development|enterprise sales|revenue operations|revops|demand gen|growth marketing|customer success)\b/i.test(
-      bodyLower,
-    );
-    const engRoleMatch = /\b(software engineer|firmware engineer|hardware engineer|machine learning|product manager|devops|backend|frontend)\b/i.test(
-      bodyLower,
-    );
+    const gtmRoleMatch =
+      /\b(account executive|sdr|bdr|sales development|enterprise sales|revenue operations|revops|demand gen|growth marketing|customer success)\b/i.test(
+        bodyLower,
+      );
+    const engRoleMatch =
+      /\b(software engineer|firmware engineer|hardware engineer|machine learning|product manager|devops|backend|frontend)\b/i.test(
+        bodyLower,
+      );
     hiringFocus =
       gtmRoleMatch && engRoleMatch
         ? "Balanced"

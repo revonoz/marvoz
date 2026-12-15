@@ -177,7 +177,15 @@ export function AnalystDrawer({
 
         <div className="border-t border-slate-200 bg-slate-50/70 p-4">
           <div className="mb-3 flex flex-wrap gap-1.5">
-            {PROMPT_CHIPS.map((chip) => (
+            {(admin
+              ? [
+                  ...PROMPT_CHIPS,
+                  "Show the sales opportunity score",
+                  "Which buying signals are recent?",
+                  "Show the email draft",
+                ]
+              : PROMPT_CHIPS
+            ).map((chip) => (
               <button
                 key={chip}
                 type="button"

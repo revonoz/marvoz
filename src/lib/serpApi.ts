@@ -1,3 +1,4 @@
+import { metered } from "./sales/meter";
 import { fetch } from "undici";
 import { SearchError } from "./webSearch";
 import { z } from "zod";
@@ -26,14 +27,32 @@ export async function testSerpApi(key: string) {
   const data = await request(key);
   if (!("account_id" in data) || !data.account_id) throw new SearchError("SerpApi did not confirm the account.");
 }
-const organic = z.object({ link: z.string(), title: z.string(), snippet: z.string().optional() });
-export async function googleProfiles(key: string, query: string) {
-  const data = await request(key, query);
-  if (!("organic_results" in data) || !Array.isArray(data.organic_results)) return [];
-  return data.organic_results.slice(0, 10).flatMap((row) => {
-    const parsed = organic.safeParse(row);
-    if (!parsed.success) return [];
-    const { link, title, snippet } = parsed.data;
-    return [{ url: link, title, description: snippet || "" }];
+const organic = z.object({
+  link: z.string(),
+  title: z.string(),
+  snippet: z.string().optional(),
+  date: z.string().optional(),
+});
+export async function googleProfiles(
+  key: string,
+  query: string,
+): Promise<{ url: string; title: string; description: string; date?: string; checked?: string }[]> {
+  return metered("serpapi", query, async () => {
+    const data = await request(key, query);
+    if (!("organic_results" in data) || !Array.isArray(data.organic_results)) return [];
+    return data.organic_results.slice(0, 10).flatMap((row) => {
+      const parsed = organic.safeParse(row);
+      if (!parsed.success) return [];
+      const { link, title, snippet } = parsed.data;
+      return [
+        {
+          url: link,
+          title,
+          description: snippet || "",
+          date: parsed.data.date,
+          checked: new Date().toISOString(),
+        },
+      ];
+    });
   });
 }

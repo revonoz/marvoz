@@ -68,10 +68,12 @@ function AdminRoadmapCard({ item }: { item: RoadmapItem }) {
 export function ReportView({
   report,
   isAdmin = false,
+  preview = false,
   shared = false,
 }: {
   report: FullReport;
   isAdmin?: boolean;
+  preview?: boolean;
   shared?: boolean;
 }) {
   const { target, scoring, analyzers, competitors } = report;
@@ -97,8 +99,7 @@ export function ReportView({
     painPointsSolved: ["Efficiency & visibility gaps"],
     dealMotion: "Discovery → Proposal",
   };
-  const lockedFixCount = scoring.lockedFixCount ?? scoring.lockedFixTeasers?.length ?? 6;
-  const lockedFixTeasers = scoring.lockedFixTeasers || [];
+  const guide = report.guidance;
 
   const buyingCommittee = scoring.buyingCommittee || {
     champion: {
@@ -125,7 +126,7 @@ export function ReportView({
   };
 
   const pipelineLeak = scoring.pipelineLeak || {
-    estimatedConversionDragPct: Math.round((100 - scoring.overallScore) * 0.45),
+    estimatedConversionDragPct: 0,
     outboundDeliverabilityRisk: "Moderate" as const,
     defaultDealSizeUsd: 25000,
     defaultMonthlyVisitors: 2500,
@@ -149,9 +150,11 @@ export function ReportView({
     publicPricing: info.funnel.hasPublicPricing,
     buyerProof: info.trust.hasCaseStudies || info.trust.hasCustomerLogos || info.trust.hasTestimonials,
     enforcedDmarc:
-      analyzers.security.emailDeliverability.dmarcPolicy === "reject" ||
-      analyzers.security.emailDeliverability.dmarcPolicy === "quarantine",
+      !!scoring.categories.security.weight &&
+      (analyzers.security.emailDeliverability.dmarcPolicy === "reject" ||
+        analyzers.security.emailDeliverability.dmarcPolicy === "quarantine"),
     abmOrAdPixels:
+      guide?.tracking ||
       analyzers.digitalFootprint.martech.adPixels.length > 0 ||
       (analyzers.digitalFootprint.martech.abmAndIntent?.length || 0) > 0,
     activeContent: analyzers.digitalFootprint.contentVelocity?.status === "Active (<30d)",
@@ -160,6 +163,19 @@ export function ReportView({
       (analyzers.digitalFootprint.aiCrawlers.length > 0 &&
         analyzers.digitalFootprint.aiCrawlers.every((c) => c.allowed)),
   };
+  const differences = (
+    [
+      ["selfServeBooking", "instant booking or trials"],
+      ["publicPricing", "public pricing"],
+      ["buyerProof", "customer proof"],
+      ["activeContent", "recent content"],
+    ] as const
+  ).flatMap(([key, title]) => {
+    const other = competitors.find((c) => !c.error && c.capabilities?.[key]);
+    return other && !clientCapabilities[key] && info.reachable
+      ? [other.companyName + " shows " + title + " that we could not verify on your site."]
+      : [];
+  });
   const hasCapabilityMatrix = competitors.some((c) => !c.error && c.capabilities);
 
   return (
@@ -168,6 +184,7 @@ export function ReportView({
         key={report.id}
         name={target.companyName}
         id={report.id}
+        preview={preview}
         admin={isAdmin}
         shared={shared}
         input={{
@@ -178,6 +195,16 @@ export function ReportView({
         }}
       />
       <main className="mx-auto max-w-6xl space-y-7 px-6 pt-8">
+        {isAdmin && (
+          <div className="no-print flex flex-wrap gap-2">
+            <a className="gtm-btn primary" href={"/admin?report=" + report.id}>
+              Private intelligence
+            </a>
+            <a className="gtm-btn" href={"?client=1"}>
+              Client report & PDF
+            </a>
+          </div>
+        )}
         {/* White-Label Print Cover Header */}
         <div className="print-only pb-4">
           <div className="flex items-center justify-between">
@@ -244,71 +271,77 @@ export function ReportView({
 
             <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-100 bg-slate-50 px-8 py-6">
               <ScoreRing score={scoring.overallScore} grade={scoring.grade} size={136} />
-              <div className="mt-2 text-xs font-semibold text-slate-600">Industry-Adjusted Score</div>
+              <div className="mt-2 text-xs font-semibold text-slate-600">GTM readiness score</div>
+              {guide && <p className="mt-2 max-w-52 text-center text-xs text-slate-500">{guide.coverage}</p>}
               {report.previousScore !== undefined && (
                 <div className="mt-1 text-[11px] text-slate-500">Previous: {report.previousScore}/100</div>
               )}
             </div>
           </div>
 
-          {/* 5 Category Quick Grid */}
-          <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {categoryOrder.map((key) => {
-              const cat = scoring.categories[key];
-              return (
-                <a
-                  key={key}
-                  href={`#section-${key}`}
-                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 transition hover:border-blue-300 hover:bg-white"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-medium text-slate-500">
-                      {Number(cat.weight.toFixed(1))}% wt
-                    </span>
-                    <span
-                      className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${getGradeBadgeClass(cat.grade)}`}
+          {isAdmin && (
+            <>
+              <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                {categoryOrder.map((key) => {
+                  const cat = scoring.categories[key];
+                  return (
+                    <a
+                      key={key}
+                      href={`#section-${key}`}
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 transition hover:border-blue-300 hover:bg-white"
                     >
-                      {cat.weight ? cat.grade : "N/A"}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 text-2xl font-bold text-slate-900">{cat.weight ? cat.score : "—"}</div>
-                  <div className="mt-0.5 line-clamp-2 text-[11px] font-medium leading-tight text-slate-600">
-                    {cat.label}
-                  </div>
-                </a>
-              );
-            })}
-          </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-medium text-slate-500">
+                          {Number(cat.weight.toFixed(1))}% wt
+                        </span>
+                        <span
+                          className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${getGradeBadgeClass(cat.grade)}`}
+                        >
+                          {cat.weight ? cat.grade : "N/A"}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 text-2xl font-bold text-slate-900">
+                        {cat.weight ? cat.score : "—"}
+                      </div>
+                      <div className="mt-0.5 line-clamp-2 text-[11px] font-medium leading-tight text-slate-600">
+                        {cat.label}
+                      </div>
+                    </a>
+                  );
+                })}
+              </div>
 
-          {/* Strengths & Critical Gaps (Diagnostic Only) */}
-          <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
-              <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-800">
-                <CheckCircle2 className="h-4 w-4" /> Diagnostic Strengths
-              </h2>
-              <ul className="mt-2.5 space-y-1.5 text-xs text-emerald-950">
-                {scoring.topStrengths.map((s, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-600" />
-                    <span>{s}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="rounded-xl border border-red-200 bg-red-50/50 p-4">
-              <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-red-800">
-                <AlertTriangle className="h-4 w-4" /> Gaps Identified (Fixes Locked)
-              </h2>
-              <ul className="mt-2.5 space-y-1.5 text-xs text-red-950">
-                {scoring.criticalGaps.map((g, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
-                    <span>{g}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
+              {/* Strengths & Critical Gaps (Diagnostic Only) */}
+              <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
+                  <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-800">
+                    <CheckCircle2 className="h-4 w-4" /> Diagnostic Strengths
+                  </h2>
+                  <ul className="mt-2.5 space-y-1.5 text-xs text-emerald-950">
+                    {scoring.topStrengths.map((s, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-600" />
+                        <span>{s}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="rounded-xl border border-red-200 bg-red-50/50 p-4">
+                  <h2 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-red-800">
+                    <AlertTriangle className="h-4 w-4" /> Gaps identified
+                  </h2>
+                  <ul className="mt-2.5 space-y-1.5 text-xs text-red-950">
+                    {scoring.criticalGaps.map((g, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-red-600" />
+                        <span>{g}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </>
+          )}
         </section>
 
         {(showEvidence || showVisual || showBenchmark) && (
@@ -336,11 +369,9 @@ export function ReportView({
           <section className="print-break-inside-avoid rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  Inbound vs. Outbound B2B GTM Motion Matrix
-                </h2>
+                <h2 className="text-lg font-bold text-slate-900">GTM readiness</h2>
                 <p className="text-xs text-slate-500">
-                  Diagnostic breakdown across demand capture, outbound infrastructure, market authority, and AI answer-engine visibility.
+                  How buyers find you, evaluate your offer and start a conversation.
                 </p>
               </div>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-[#143D32]/25 bg-[#143D32]/5 px-3 py-1 text-xs font-semibold text-[#143D32]">
@@ -357,7 +388,7 @@ export function ReportView({
                   dim: gtmReadiness.inboundCapture,
                 },
                 {
-                  title: "Outbound & ABM",
+                  title: "Outbound infrastructure",
                   icon: Megaphone,
                   dim: gtmReadiness.outboundAbm,
                 },
@@ -367,21 +398,26 @@ export function ReportView({
                   dim: gtmReadiness.socialAuthority,
                 },
                 {
-                  title: "AI Search (GEO)",
+                  title: "Digital discoverability",
                   icon: Bot,
                   dim: gtmReadiness.aiSearchGeo,
                 },
               ].map(({ title, icon: Icon, dim }) => {
                 const badgeStyle =
-                  dim.verdict === "Strong"
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                    : dim.verdict === "Developing"
-                      ? "border-amber-200 bg-amber-50 text-amber-700"
-                      : "border-red-200 bg-red-50 text-red-700";
+                  dim.verdict === "Unknown"
+                    ? "bg-slate-100 text-slate-600"
+                    : dim.verdict === "Strong"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : dim.verdict === "Developing"
+                        ? "border-amber-200 bg-amber-50 text-amber-700"
+                        : "border-red-200 bg-red-50 text-red-700";
                 const barStyle =
                   dim.score >= 72 ? "bg-emerald-500" : dim.score >= 48 ? "bg-amber-500" : "bg-red-500";
                 return (
-                  <div key={title} className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/50 p-4">
+                  <div
+                    key={title}
+                    className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/50 p-4"
+                  >
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
@@ -392,16 +428,23 @@ export function ReportView({
                           {dim.verdict}
                         </span>
                       </div>
-                      <div className="mt-3 flex items-baseline justify-between">
-                        <span className="text-2xl font-bold text-slate-900">{dim.score}</span>
-                        <span className="text-[11px] font-semibold text-slate-500">{dim.grade}</span>
-                      </div>
-                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-                        <div className={`h-full rounded-full ${barStyle}`} style={{ width: `${dim.score}%` }} />
-                      </div>
+                      {dim.verdict !== "Unknown" && (
+                        <>
+                          <div className="mt-3 flex items-baseline justify-between">
+                            <span className="text-2xl font-bold text-slate-900">{dim.score}</span>
+                            <span className="text-[11px] font-semibold text-slate-500">{dim.grade}</span>
+                          </div>
+                          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                            <div
+                              className={`h-full rounded-full ${barStyle}`}
+                              style={{ width: `${dim.score}%` }}
+                            />
+                          </div>
+                        </>
+                      )}
                       <p className="mt-2.5 text-[11px] leading-relaxed text-slate-600">{dim.summary}</p>
                     </div>
-                    {dim.signals.length > 0 && (
+                    {isAdmin && dim.signals.length > 0 && (
                       <div className="mt-3 flex flex-wrap gap-1 border-t border-slate-200/80 pt-2.5">
                         {dim.signals.map((sig, idx) => (
                           <span
@@ -540,71 +583,110 @@ export function ReportView({
           </section>
         </div>
 
-        <WebDetails report={report} />
-        {/* Buying-Committee & Enterprise Procurement Readiness */}
-        <section className="print-break-inside-avoid rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        {guide && (
+          <section className="sales">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Buying-Committee &amp; Procurement Readiness</h2>
-              <p className="text-xs text-slate-500">
-                How easily a deal survives internal review across Champion, Finance, and IT / Security.
-              </p>
+              <div className="kicker">Priorities for {target.companyName}</div>
+              <h2>Your biggest growth barriers</h2>
+              <p>{guide.coverage}</p>
             </div>
-            <div
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
-                buyingCommittee.hiringSignal.active
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                  : "border-slate-200 bg-slate-50 text-slate-600"
-              }`}
-            >
-              <TrendingUp className="h-3.5 w-3.5" />
-              {buyingCommittee.hiringSignal.active ? "Active Hiring Signal" : "No Hiring Signal Detected"}
-            </div>
-          </div>
-
-          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
-            {[
-              { label: "Champion (Value & Clarity)", icon: UserCheck, data: buyingCommittee.champion },
-              { label: "CFO / Finance (ROI & Proof)", icon: Wallet, data: buyingCommittee.cfo },
-              { label: "IT / Security (Trust & Risk)", icon: ShieldCheck, data: buyingCommittee.itSecurity },
-            ].map(({ label, icon: Icon, data }) => {
-              const barColor =
-                data.score >= 75 ? "bg-emerald-500" : data.score >= 50 ? "bg-amber-500" : "bg-red-500";
-              const badgeColor =
-                data.verdict === "Ready"
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                  : data.verdict === "Partial"
-                    ? "border-amber-200 bg-amber-50 text-amber-700"
-                    : "border-red-200 bg-red-50 text-red-700";
-              return (
-                <div key={label} className="rounded-xl border border-slate-200 bg-slate-50/50 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Icon className="h-4 w-4 text-slate-700" />
-                      <span className="text-xs font-bold text-slate-900">{label}</span>
+            {guide.barriers.length ? (
+              guide.barriers.map((b, i) => (
+                <article key={b.topic}>
+                  <div className="kicker">
+                    0{i + 1} · {b.topic}
+                  </div>
+                  <h3 className="mt-1">{b.finding}</h3>
+                  <div className="fields mt-3">
+                    <div>
+                      <strong>Why it matters</strong>
+                      <p>{b.impact}</p>
                     </div>
-                    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeColor}`}>
-                      {data.verdict}
-                    </span>
+                    <div>
+                      <strong>How Marvoz can help</strong>
+                      <p>{guide.services.find((s) => s.topic === b.topic)?.description || b.help}</p>
+                    </div>
                   </div>
-                  <div className="mt-3 flex items-baseline justify-between">
-                    <span className="text-2xl font-bold text-slate-900">{data.score}</span>
-                    <span className="text-[11px] text-slate-500">/ 100</span>
-                  </div>
-                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200">
-                    <div className={`h-full rounded-full ${barColor}`} style={{ width: `${data.score}%` }} />
-                  </div>
-                  <p className="mt-2.5 text-[11px] leading-relaxed text-slate-600">{data.signal}</p>
+                </article>
+              ))
+            ) : (
+              <p>
+                No clear priority gaps emerged from the available evidence. Review the buyer journey with your own
+                conversion data.
+              </p>
+            )}
+          </section>
+        )}
+        {isAdmin && (
+          <>
+            <WebDetails report={report} />
+            {/* Buying-Committee & Enterprise Procurement Readiness */}
+            <section className="print-break-inside-avoid rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">
+                    Buying-Committee &amp; Procurement Readiness
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    How easily a deal survives internal review across Champion, Finance, and IT / Security.
+                  </p>
                 </div>
-              );
-            })}
-          </div>
+                <div
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+                    buyingCommittee.hiringSignal.active
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : "border-slate-200 bg-slate-50 text-slate-600"
+                  }`}
+                >
+                  <TrendingUp className="h-3.5 w-3.5" />
+                  {buyingCommittee.hiringSignal.active ? "Active Hiring Signal" : "No Hiring Signal Detected"}
+                </div>
+              </div>
 
-          <p className="mt-4 text-xs text-slate-600">
-            <strong>Growth &amp; Hiring Velocity:</strong> {buyingCommittee.hiringSignal.note}
-          </p>
-        </section>
+              <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+                {[
+                  { label: "Champion (Value & Clarity)", icon: UserCheck, data: buyingCommittee.champion },
+                  { label: "CFO / Finance (ROI & Proof)", icon: Wallet, data: buyingCommittee.cfo },
+                  { label: "IT / Security (Trust & Risk)", icon: ShieldCheck, data: buyingCommittee.itSecurity },
+                ].map(({ label, icon: Icon, data }) => {
+                  const barColor =
+                    data.score >= 75 ? "bg-emerald-500" : data.score >= 50 ? "bg-amber-500" : "bg-red-500";
+                  const badgeColor =
+                    data.verdict === "Ready"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : data.verdict === "Partial"
+                        ? "border-amber-200 bg-amber-50 text-amber-700"
+                        : "border-red-200 bg-red-50 text-red-700";
+                  return (
+                    <div key={label} className="rounded-xl border border-slate-200 bg-slate-50/50 p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Icon className="h-4 w-4 text-slate-700" />
+                          <span className="text-xs font-bold text-slate-900">{label}</span>
+                        </div>
+                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeColor}`}>
+                          {data.verdict}
+                        </span>
+                      </div>
+                      <div className="mt-3 flex items-baseline justify-between">
+                        <span className="text-2xl font-bold text-slate-900">{data.score}</span>
+                        <span className="text-[11px] text-slate-500">/ 100</span>
+                      </div>
+                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                        <div className={`h-full rounded-full ${barColor}`} style={{ width: `${data.score}%` }} />
+                      </div>
+                      <p className="mt-2.5 text-[11px] leading-relaxed text-slate-600">{data.signal}</p>
+                    </div>
+                  );
+                })}
+              </div>
 
+              <p className="mt-4 text-xs text-slate-600">
+                <strong>Growth &amp; Hiring Velocity:</strong> {buyingCommittee.hiringSignal.note}
+              </p>
+            </section>
+          </>
+        )}
         {/* Head-to-Head Competitor Comparison */}
         {showBenchmark && (
           <section
@@ -612,7 +694,19 @@ export function ReportView({
             className="print-break-inside-avoid rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
           >
             <h2 className="text-lg font-bold text-slate-900">Head-to-Head Competitor Benchmark</h2>
-            <p className="mt-1 text-xs text-slate-500">All companies are scored using the same criteria.</p>
+            <p className="mt-1 text-xs text-slate-500">
+              All companies are scored using the same criteria. A dash means we could not confirm a capability.
+            </p>
+            {!!differences.length && (
+              <div className="my-4 rounded-xl bg-[#F5F4F0] p-4 text-sm">
+                {differences.slice(0, 3).map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+                <p className="mt-2 font-medium">
+                  Marvoz can compare these buyer journeys and help test which differences matter to your customers.
+                </p>
+              </div>
+            )}
             {report.discoveryNote && <p className="mt-2 text-xs text-slate-600">{report.discoveryNote}</p>}
             {competitors.length > 0 && (
               <div className="mt-4 overflow-x-auto">
@@ -637,7 +731,9 @@ export function ReportView({
                         {scoring.overallScore} ({scoring.grade})
                       </td>
                       <td className="px-4 py-3">{scoring.categories.websiteInfo.score}</td>
-                      <td className="px-4 py-3">{scoring.categories.security.score}</td>
+                      <td className="px-4 py-3">
+                        {scoring.categories.security.weight ? scoring.categories.security.score : "—"}
+                      </td>
                       <td className="px-4 py-3">{scoring.categories.digitalFootprint.score}</td>
                       <td className="px-4 py-3">
                         {scoring.categories.socialFootprint.weight
@@ -674,7 +770,9 @@ export function ReportView({
                               {comp.overallScore} ({comp.grade})
                             </td>
                             <td className="px-4 py-3">{comp.categoryScores.websiteInfo}</td>
-                            <td className="px-4 py-3">{comp.categoryScores.security}</td>
+                            <td className="px-4 py-3">
+                              {comp.emailUnverified ? "—" : comp.categoryScores.security}
+                            </td>
                             <td className="px-4 py-3">{comp.categoryScores.digitalFootprint}</td>
                             <td className="px-4 py-3">
                               {comp.socialUnverified ? "—" : comp.categoryScores.socialFootprint}
@@ -736,7 +834,7 @@ export function ReportView({
                                       : "border-slate-200 bg-slate-50 text-slate-400"
                                   }`}
                                 >
-                                  {enabled ? "Active" : "Gap"}
+                                  {enabled ? "Observed" : "—"}
                                 </span>
                               </td>
                             ))}
@@ -751,9 +849,50 @@ export function ReportView({
           </section>
         )}
 
-        <WebsiteDetails report={report} isAdmin={isAdmin} shared={shared} />
-        <EmailDetails report={report} />
-        <FootprintDetails report={report} />
+        {isAdmin ? (
+          <>
+            <WebsiteDetails report={report} isAdmin={isAdmin} shared={shared} />
+            <EmailDetails report={report} />
+            <FootprintDetails report={report} />
+          </>
+        ) : (
+          <section className="sales">
+            <div className="fields">
+              <div className="sheet">
+                <h3>Inbound journey</h3>
+                <p>
+                  {info.reachable
+                    ? [
+                        "CTA intent · " + (info.funnel.ctaIntentTier || "Unconfirmed"),
+                        "Instant booking · " + (info.funnel.bookingTools.length ? "Observed" : "Unconfirmed"),
+                        "Buyer proof · " + (clientCapabilities.buyerProof ? "Visible" : "Unconfirmed"),
+                      ].join(". ")
+                    : "The buyer journey could not be verified."}
+                </p>
+              </div>
+              <div className="sheet">
+                <h3>Outbound readiness</h3>
+                <p>
+                  {analyzers.security.emailDeliverability.dnsUnknown?.length
+                    ? "Email checks were incomplete."
+                    : scoring.categories.security.summary}{" "}
+                  {guide?.automation ? "Marketing or CRM scripts were visible." : ""} Campaign activity and inbox
+                  placement remain unverified.
+                </p>
+              </div>
+              <div className="sheet">
+                <h3>Market credibility</h3>
+                <p>
+                  {analyzers.socialFootprint.reviewDirectories?.length
+                    ? "Directory listings surfaced on " +
+                      analyzers.socialFootprint.reviewDirectories.map((d) => d.platform).join(", ") +
+                      ". Check that reviews refer to your business."
+                    : "The scan could not establish independent review coverage."}
+                </p>
+              </div>
+            </div>
+          </section>
+        )}
         <HistoryDetails report={report} />
         {showEvidence && <EvidencePanel report={report} />}
         {showVisual && <VisualPanel report={report} />}
@@ -765,7 +904,25 @@ export function ReportView({
           hideCta={shared || isAdmin}
         />
 
-        {/* Unredacted Playbook for Admin OR Animated Email-for-Meeting Gate for Clients */}
+        {!!guide?.services.length && (
+          <section className="sales">
+            <h2>How Marvoz can help {target.companyName}</h2>
+            <div className="fields">
+              {guide.services.map((s, i) => (
+                <div className="sheet" key={i}>
+                  <div className="kicker">{s.topic}</div>
+                  <h3>{s.name}</h3>
+                  <p>{s.description}</p>
+                  {!shared && (
+                    <a className="mt-3 inline-block no-print" href="#meeting-gate">
+                      {s.cta || "Discuss this service"} →
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
         {isAdmin ? (
           <section className="print-break-before space-y-6 rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm sm:p-8">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-100 pb-4">
@@ -830,9 +987,8 @@ export function ReportView({
           <MeetingGate
             reportId={report.id}
             companyName={target.companyName}
-            industry={companyProfile.industry}
-            lockedFixCount={lockedFixCount}
-            teasers={lockedFixTeasers}
+            preview={preview}
+            booking={guide?.booking}
           />
         )}
 

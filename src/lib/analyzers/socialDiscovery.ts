@@ -94,9 +94,7 @@ export function extractLinkedInSerpSnippet(
   matchedUrl?: string,
 ): { followers?: string; summary?: string } | undefined {
   const targetCanonical = matchedUrl ? profileUrl(matchedUrl) : undefined;
-  const hit =
-    hits.find((h) => targetCanonical && profileUrl(h.url) === targetCanonical) ||
-    hits.find((h) => Boolean(profileUrl(h.url)));
+  const hit = targetCanonical && hits.find((h) => profileUrl(h.url) === targetCanonical);
   if (!hit) return undefined;
   const combined = `${hit.title} ${hit.description}`;
   const followerMatch = combined.match(/(\d[\d,.]*\s*[KkMm]?\+?\s*followers)/i);
@@ -131,8 +129,16 @@ export function extractAuthorityFromHits(
         `${hit.title} ${hit.description}`.toLowerCase().includes(target.rootDomain.toLowerCase());
       if (!matchesEntity) continue;
 
-      if (!founderLedSignal && /^(?:[a-z]{2,3}\.)?linkedin\.com$/i.test(u.hostname) && /^\/in\/[\w%-]+/i.test(u.pathname)) {
-        if (/\b(founder|co-founder|cofounder|ceo|chief executive|managing director|president)\b/i.test(`${hit.title} ${hit.description}`)) {
+      if (
+        !founderLedSignal &&
+        /^(?:[a-z]{2,3}\.)?linkedin\.com$/i.test(u.hostname) &&
+        /^\/in\/[\w%-]+/i.test(u.pathname)
+      ) {
+        if (
+          /\b(founder|co-founder|cofounder|ceo|chief executive|managing director|president)\b/i.test(
+            `${hit.title} ${hit.description}`,
+          )
+        ) {
           const leaderName = hit.title.split(/\s+[-–|]\s+/)[0]?.trim();
           founderLedSignal = {
             detected: true,
@@ -144,7 +150,13 @@ export function extractAuthorityFromHits(
 
       for (const dir of DIRECTORY_DOMAINS) {
         if (seenPlatforms.has(dir.label)) continue;
-        if (dir.hostRegex.test(u.hostname) && dir.pathRegex.test(u.pathname)) {
+        if (
+          dir.hostRegex.test(u.hostname) &&
+          dir.pathRegex.test(u.pathname) &&
+          (compact(u.pathname).includes(brand) ||
+            u.pathname.split(/[\/_.-]/).includes(stem) ||
+            compact(hit.title).startsWith(brand))
+        ) {
           seenPlatforms.add(dir.label);
           const ratingMatch = `${hit.title} ${hit.description}`.match(
             /(\d\.\d\s*(?:\/\s*5|out of 5|stars?)|\b\d+\s*reviews?\b)/i,
@@ -184,7 +196,9 @@ async function verifyGitHubOrg(
     let blogDomainVerified = false;
     if (typeof data.blog === "string" && data.blog.trim()) {
       try {
-        const blogUrl = new URL(/^https?:\/\//i.test(data.blog.trim()) ? data.blog.trim() : `https://${data.blog.trim()}`);
+        const blogUrl = new URL(
+          /^https?:\/\//i.test(data.blog.trim()) ? data.blog.trim() : `https://${data.blog.trim()}`,
+        );
         blogDomainVerified = extractRootDomain(blogUrl.hostname) === rootDomain;
       } catch {
         blogDomainVerified = false;
@@ -211,7 +225,8 @@ export async function resolveSocial(
   const results = new Map<Platform, string[]>();
   const sources = new Map<Platform, string>();
   let linkedInHits: Hit[] = [];
-  const effectiveName = (info.brandName || target.companyName).replace(/["\r\n]/g, " ").trim() || target.rootDomain;
+  const effectiveName =
+    (info.brandName || target.companyName).replace(/["\r\n]/g, " ").trim() || target.rootDomain;
   const enrichedTarget: ResolvedTarget =
     effectiveName !== target.companyName ? { ...target, companyName: effectiveName } : target;
 
@@ -236,7 +251,9 @@ export async function resolveSocial(
       const domains = remaining.flatMap((p) =>
         p.platform === "X / Twitter" ? ["x.com", "twitter.com"] : [sites[p.platform].slice(5)],
       );
-      const fallback = await webSearch(effectiveName + " official social profiles", domains).catch(() => undefined);
+      const fallback = await webSearch(effectiveName + " official social profiles", domains).catch(
+        () => undefined,
+      );
       if (fallback)
         for (const { platform } of remaining) {
           results.set(platform, socialMatches(platform, enrichedTarget, fallback.hits));
@@ -244,14 +261,7 @@ export async function resolveSocial(
         }
     }
   }
-  const linkedin = await resolveLinkedIn(
-    enrichedTarget,
-    social,
-    web,
-    request,
-    undefined,
-    results.get("LinkedIn"),
-  );
+  const linkedin = await resolveLinkedIn(enrichedTarget, social, web, request, undefined, results.get("LinkedIn"));
   const resolved = await resolveInstagram(
     enrichedTarget,
     info,
@@ -266,21 +276,29 @@ export async function resolveSocial(
   const authoritySources: Hit[] = (web?.sources || []).map((s) => ({
     url: s.url,
     title: s.title,
-    description: web?.thirdPartyMentions?.join(" ") || "",
+    description: s.description || "",
   }));
   const { reviewDirectories, founderLedSignal } = extractAuthorityFromHits(authoritySources, enrichedTarget);
 
   // Preserve SerpApi LinkedIn snippet (followers / summary) even when LinkedIn HTTP 999 blocks HTML scraping
   const liProfile = resolved.profiles.find((p) => p.platform === "LinkedIn");
-  const linkedInSnippet =
-    extractLinkedInSerpSnippet(linkedInHits, liProfile?.url || results.get("LinkedIn")?.[0]) ||
-    (web?.linkedin?.followerEstimate || web?.linkedin?.activitySummary
-      ? {
-          followers: web.linkedin.followerEstimate,
-          summary: web.linkedin.activitySummary || undefined,
-        }
-      : undefined);
-
+  const urls = results.get("LinkedIn");
+  const candidate =
+    urls?.length === 1 &&
+    linkedInHits.some(
+      (h) =>
+        profileUrl(h.url) === urls[0] &&
+        (compact(h.title).startsWith(compact(effectiveName)) || h.description.includes(target.rootDomain)),
+    )
+      ? urls[0]
+      : undefined;
+  const matched = liProfile?.url || candidate;
+  const linkedInSnippet = extractLinkedInSerpSnippet(linkedInHits, matched);
+  if (web?.linkedin && (!matched || profileUrl(web.linkedin.profileUrl || "") !== profileUrl(matched))) {
+    web.linkedin.followerEstimate = undefined;
+    web.linkedin.activitySummary = "";
+    web.linkedin.recentPostsOrThemes = [];
+  }
   if (linkedInSnippet?.followers && web && !web.linkedin.followerEstimate) {
     web.linkedin.followerEstimate = linkedInSnippet.followers;
   }
@@ -295,7 +313,7 @@ export async function resolveSocial(
           return { ...p, note: "Found by Google via SerpApi. " + p.note };
         }
         // When LinkedIn HTTP 999 blocked direct HTML verification, preserve single unambiguous SerpApi hit as discovered
-        if (!p.url && urls.length === 1) {
+        if (!p.url && candidate) {
           const url = urls[0];
           const followerNote = linkedInSnippet?.followers ? ` (${linkedInSnippet.followers})` : "";
           return {
@@ -350,11 +368,7 @@ export async function resolveSocial(
     linkedCount: finalProfiles.filter((p) => p.url && !p.external && p.status !== "discovered").length,
     linkedInSnippet,
     githubOrg,
-    founderLedSignal:
-      founderLedSignal ||
-      (web?.leadership?.length
-        ? { detected: true, leaderName: web.leadership[0] }
-        : undefined),
+    founderLedSignal,
     reviewDirectories: reviewDirectories.length ? reviewDirectories : undefined,
   };
 }

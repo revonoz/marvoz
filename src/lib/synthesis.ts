@@ -98,7 +98,7 @@ export async function scoreWithAI(target: ResolvedTarget, data: AnalyzerBundle) 
     with executiveSummary (no numeric scores), companyProfile, icpProfile, topStrengths, criticalGaps, positioningAudit.
     Use the same fields and types as the sample. Adapt buyer personas and core offerings to this business. Label assumptions.
     Leave LinkedIn and social profile assessment to the separate verification module. Never infer absence from missing links.
-    Give diagnostic observations only. Never provide instructions, remediation, records, code or rewrites.
+    Give diagnostic observations only. Omit executive names, sales pitches, funding, financials and individual complaints. Never provide instructions, remediation, records, code or rewrites.
     Sample and evidence: ${JSON.stringify({
       companyProfile: baseline.companyProfile,
       icpProfile: baseline.icpProfile,
@@ -114,7 +114,6 @@ export async function scoreWithAI(target: ResolvedTarget, data: AnalyzerBundle) 
         funnel: info.funnel,
         trust: info.trust,
       },
-      web: data.webResearch?.available ? data.webResearch.companyOverview : undefined,
     }).slice(0, 14000)}`;
   try {
     const { response, model } = await generate(prompt, {

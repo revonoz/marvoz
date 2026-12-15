@@ -8,7 +8,7 @@ export function HistoryDetails({ report }: { report: FullReport }) {
   return (
     <>
       {" "}
-      {/* 4. Social Footprint & 5. Digital Age */}
+      {/* Social footprint & Digital age */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section
           id="section-socialFootprint"

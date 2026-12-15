@@ -10,6 +10,26 @@ export async function answerReportQuestion(
   admin = false,
 ) {
   const { scoring: s, target, competitors } = report;
+  if (
+    !admin &&
+    /sales opportunity score|private (notes|research)|sales brief|outreach draft|account notes|prospect stage/i.test(
+      question,
+    )
+  )
+    return {
+      mode: "evidence",
+      answer: "I can discuss the public company diagnostic and the priorities in this report.",
+    };
+  if (!admin && report.guidance && /marvoz|recommended services/i.test(question)) {
+    const selected = report.guidance.services.map((s) => s.name + " · " + s.description);
+    const help = report.guidance.barriers.map((b) => b.finding + " " + b.help);
+    return {
+      mode: "evidence",
+      answer:
+        (selected.length ? selected : help).slice(0, 3).join("\n") ||
+        "No service recommendation is supported by the current scan.",
+    };
+  }
   const evidence = admin ? (report.evidence ?? collectEvidence(report)) : [];
   const competition = competitors
     .filter((c) => !c.error)
@@ -21,6 +41,7 @@ export async function answerReportQuestion(
           (entry) =>
             entry.weight > 0 &&
             !(entry.key === "socialFootprint" && c.socialUnverified) &&
+            !(entry.key === "security" && c.emailUnverified) &&
             !(entry.key === "digitalAge" && c.ageUnverified) &&
             Number.isFinite(c.categoryScores[entry.key]),
         )

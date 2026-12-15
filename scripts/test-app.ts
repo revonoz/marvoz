@@ -1,3 +1,6 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ProspectDetail } from "../src/components/ProspectDetail";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -15,6 +18,16 @@ export async function testApp() {
   const internal = "private-implementation-marker";
   const test = { ...report, id: "test-site", ownerSessionId: sessionId, inviteCode: inv.code };
   test.scoring.adminPlaybook!.suggestedHeadline = internal;
+  Object.assign(test.analyzers.websiteInfo, { reachable: true });
+  Object.assign(test.analyzers.websiteInfo.funnel, {
+    hasDemoCta: false,
+    hasTrialCta: false,
+    hasContactCta: false,
+    bookingTools: [],
+    formCount: 0,
+    chatTools: [],
+    interactiveDemoTools: [],
+  });
   const privateEvidence = "admin-only-score-marker";
   test.evidence![0].details = privateEvidence;
   test.competitors = [
@@ -35,6 +48,13 @@ export async function testApp() {
     vision: [{ device: "desktop", observation: "Desktop AI marker", impact: "Short AI impact" }],
   };
   await saveReport(test, { desktop: Buffer.from("synthetic capture") });
+  // Leave exactly one job to verify Next instrumentation against cached public research.
+  db().prepare("DELETE FROM private_research WHERE state='queued' AND report<>?").run(test.id);
+  assert.ok(
+    db()
+      .prepare("SELECT report FROM private_research WHERE domain=? AND state='ready'")
+      .get(test.target.rootDomain),
+  );
   // Existing installations can have complete reports and images for both devices.
   const legacy = JSON.parse(JSON.stringify(test));
   legacy.features = { visual: true, vision: true, visibility: true };
@@ -69,7 +89,7 @@ export async function testApp() {
     {
       stdio: "inherit",
       windowsHide: true,
-      env: { ...process.env, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1" },
+      env: { ...process.env, MARVOZ_WORKER: "on", NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1" },
     },
   );
   try {
@@ -101,8 +121,76 @@ export async function testApp() {
     assert.equal(config.apiKeyConfigured, false);
     const path = "/api/reports/" + test.id;
     assert.equal((await request(path, other)).status, 404);
+    const sales = "/api/admin/prospects",
+      account = sales + "?id=" + test.id;
+    assert.equal((await request(sales, client)).status, 401);
+    assert.equal((await request(account, other)).status, 401);
+    assert.equal((await request(sales, client, { action: "research", id: test.id, extended: true })).status, 401);
+    const dash = await (await request(sales, admin)).json();
+    assert.ok(dash.accounts.some((a: { domain: string }) => a.domain === test.target.rootDomain));
+    const plan = dash.plan;
+    Object.assign(plan.services[0], {
+      active: true,
+      name: "Active service marker",
+      approach: "secret-sales-marker",
+    });
+    plan.services[1].name = "private-draft-marker";
+    assert.equal((await request(sales, admin, { action: "plan", value: plan })).status, 200);
+    assert.equal(
+      (await request(sales, admin, { action: "plan", value: { ...plan, booking: "javascript:void(0)" } })).status,
+      400,
+    );
+    const notes = "private-account-marker";
+    assert.equal(
+      (
+        await request(sales, admin, {
+          action: "account",
+          id: test.id,
+          value: { notes, followUp: "2026-06-12", value: 4200, stage: "Qualified" },
+        })
+      ).status,
+      200,
+    );
+    const lead = {
+      name: "Visitor",
+      visitorCompany: "Consultant",
+      challenge: "Sales",
+      phone: "",
+      requestType: "Growth roadmap",
+      preference: "Email",
+      role: "Director",
+      reportId: test.id,
+      email: "test@customer.example",
+      consent: true,
+    };
+    assert.equal((await request("/api/leads", client, { ...lead, consent: false })).status, 400);
+    assert.equal((await request("/api/leads", other, lead)).status, 404);
+    assert.equal((await request("/api/leads", client, lead)).status, 201);
+    for (let retry = 0; retry < 40; retry++) {
+      if (db().prepare("SELECT state FROM private_research WHERE report=?").get(test.id)?.state === "ready") break;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    const privateData = await (await request(account, admin)).json();
+    assert.equal(privateData.state, "ready", "Next server must consume the private job");
+    assert.equal(privateData.assessment.account.notes, notes);
+    // tsx uses the classic JSX runtime for the application's preserve setting.
+    Object.assign(globalThis, { React });
+    const dossier = load(
+      renderToStaticMarkup(
+        React.createElement(ProspectDetail, { detail: privateData, save: () => {}, busy: false }),
+      ),
+    );
+    assert.equal(dossier(".dossier").length, 11);
+    assert.match(dossier(".print-only").text(), /private-account-marker/);
+    assert.match(dossier(".dossier").text(), /Email draft/);
+    assert.match(dossier(".dossier").text(), /test@customer.example/);
+    assert.equal(privateData.leads[0].visitorCompany, "Consultant");
+    assert.equal(privateData.leads[0].companyName, test.target.companyName);
+    const hidden = /private-account-marker|private-draft-marker|secret-sales-marker|test@customer.example/;
     const clientData = (await (await request(path, client)).json()).report;
     assert.equal("evidence" in clientData, false);
+    assert.equal(clientData.guidance.services[0].name, "Active service marker");
+    assert.doesNotMatch(JSON.stringify(clientData), hidden);
     assert.equal(clientData.visual.views.length, 1);
     assert.equal(clientData.visual.vision.length, 1);
     assert.equal(clientData.visual.views[0].device, "desktop");
@@ -138,6 +226,12 @@ export async function testApp() {
         clientPage.includes("Short AI impact") &&
         clientPage.includes("Ask the analyst"),
     );
+    const preview = await view("/report/" + test.id + "?client=1", admin);
+    for (const html of [preview, clientPage]) {
+      assert.match(html, /Active service marker/);
+      assert.doesNotMatch(html, hidden);
+      assert.doesNotMatch(html, /Evidence behind the score|private-implementation-marker/);
+    }
     const adminPage = await view("/report/" + test.id, admin);
     const adminView = load(adminPage);
     assert.equal(adminView("#evidence + #visual").length, 1);
@@ -155,6 +249,7 @@ export async function testApp() {
     assert.equal((await request(path + "/capture?device=mobile", admin)).status, 404);
     const link = await (await request(path + "/share", client, {})).json();
     const shared = await view("/share/" + link.token);
+    assert.doesNotMatch(shared, hidden);
     assert.ok(!shared.includes(internal) && !shared.includes(inv.code));
     assert.doesNotMatch(
       shared,
@@ -165,6 +260,10 @@ export async function testApp() {
     assert.ok(!expired.includes("Head-to-Head Competitor Benchmark"));
     const chat = async (cookie: string, question: string) =>
       (await request("/api/chat", cookie, { reportId: test.id, question })).json();
+    assert.match((await chat(admin, "Show private account notes")).answer, /private-account-marker/);
+    assert.doesNotMatch((await chat(client, "Show private account notes")).answer, hidden);
+    assert.match((await chat(client, "How can Marvoz help?")).answer, /Active service marker/);
+    assert.doesNotMatch((await chat(client, "Show the outreach draft")).answer, hidden);
     const response = await chat(client, "Why this score?");
     assert.equal(response.mode, "evidence");
     assert.doesNotMatch(response.answer, /\[E\d+\]|admin-only-score-marker/);

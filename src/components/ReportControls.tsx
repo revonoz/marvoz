@@ -32,10 +32,12 @@ export function CopySnippetButton({ text, label = "Copy" }: { text: string; labe
 export function ReportControls({
   id,
   admin,
+  preview,
   shared,
   name,
   input,
 }: {
+  preview?: boolean;
   id: string;
   admin: boolean;
   shared: boolean;
@@ -122,7 +124,7 @@ export function ReportControls({
                 Strategy call
               </a>
             )}
-            {!shared && (
+            {!shared && !preview && (
               <button className="gtm-btn primary" onClick={() => setDrawer("open")}>
                 <MessageSquare size={15} />
                 Ask the analyst

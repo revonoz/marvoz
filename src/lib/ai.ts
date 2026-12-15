@@ -388,15 +388,8 @@ export function buildDeterministicScoring(
   const { websiteInfo: info, security: sec, digitalFootprint: fp, socialFootprint: soc, digitalAge: age } = data;
   const { companyProfile, icpProfile, isSaas } = profile || classifyCompanyAndIcp(target, info);
 
-  const {
-    hasHighIntentCta,
-    highFormFriction,
-    linkedIn,
-    verifiedExternal,
-    linkedCount,
-    consistency,
-    brokenLinks,
-  } = scoringSignals(info, soc, isSaas);
+  const { hasHighIntentCta, highFormFriction, linkedIn, verifiedExternal, linkedCount, consistency, brokenLinks } =
+    scoringSignals(info, soc, isSaas);
   // --- 1. Company Intelligence, Industry Fit & GTM Funnel (30%) ---
   let infoScore = 0;
   const infoStrengths: string[] = [];
@@ -516,29 +509,31 @@ export function buildDeterministicScoring(
     secIssues.push(`Missing critical HTTP security header(s): ${missingHighHeaders.length}.`);
   }
 
+  const dnsUnknown = sec.emailDeliverability.dnsUnknown || [];
   if (sec.emailDeliverability.mxRecords.length > 0) {
     secScore += 8;
     secStrengths.push(`Email MX configured (${sec.emailDeliverability.mxProvider}).`);
-  } else secIssues.push("No MX records found on root domain.");
+  } else if (!dnsUnknown.includes("MX")) secIssues.push("No MX records found on root domain.");
 
+  if ((sec.emailDeliverability.spfEstimate || 0) > 10)
+    secIssues.push("Nested SPF evaluation could exceed 10 DNS terms. Check actual senders.");
   const spfStrict = sec.emailDeliverability.spfStrictness;
   const spfLookups = sec.emailDeliverability.spfLookupCount ?? 0;
   if (sec.emailDeliverability.hasSpf) {
     if (spfStrict === "invalid" || spfLookups > 10) {
       secScore += 2;
-      secIssues.push(
-        `SPF exceeds RFC 7208 10-DNS-lookup limit (${spfLookups} lookups) — causes PermError in outbound delivery.`,
-      );
+      secIssues.push(`Review SPF records and DNS evaluation limits (${spfLookups} top-level terms).`);
     } else if (spfStrict === "permissive" || spfStrict === "neutral") {
       secScore += 3;
       secIssues.push(`Weak SPF qualifier (${spfStrict}) leaves domain open to spoofing.`);
     } else {
       secScore += 7;
       secStrengths.push(
-        `Valid SPF record configured (${spfLookups ? `${spfLookups}/10 lookups, ` : ""}${spfStrict === "strict" ? "-all" : "~all"}).`,
+        `SPF record observed (${spfLookups ? `${spfLookups}/10 lookups, ` : ""}${spfStrict === "strict" ? "-all" : "~all"}).`,
       );
     }
-  } else secIssues.push("Missing SPF record — hurts outbound B2B deliverability.");
+  } else if (!dnsUnknown.includes("SPF"))
+    secIssues.push("Missing SPF record — hurts outbound B2B deliverability.");
 
   if (sec.emailDeliverability.dmarcPolicy === "reject" || sec.emailDeliverability.dmarcPolicy === "quarantine") {
     secScore += 10;
@@ -552,13 +547,14 @@ export function buildDeterministicScoring(
     secScore += 5;
     secIssues.push("DMARC is monitoring-only (p=none) — spoofing risk remains.");
   } else {
-    secIssues.push("Missing DMARC record — outbound deliverability and spoofing exposure.");
+    if (!dnsUnknown.includes("DMARC"))
+      secIssues.push("Missing DMARC record — outbound deliverability and spoofing exposure.");
   }
 
   if (sec.emailDeliverability.dkimSelectorsFound.length > 0) {
     secScore += 5;
     secStrengths.push(`DKIM selector(s) verified: ${sec.emailDeliverability.dkimSelectorsFound.join(", ")}.`);
-  } else secIssues.push("No common DKIM selector detected.");
+  } else if (!dnsUnknown.includes("DKIM")) secIssues.push("No common DKIM selector detected.");
 
   if (sec.emailDeliverability.hasMtaSts || sec.emailDeliverability.hasBimi) {
     const extras = [
@@ -738,7 +734,9 @@ export function buildDeterministicScoring(
       ...CATEGORY_WEIGHTS.security,
       score: secScore,
       grade: scoreToGrade(secScore),
-      summary: `${presentHeaders.length}/${sec.headers.length} security headers active. DMARC policy: ${sec.emailDeliverability.dmarcPolicy}.`,
+      summary: dnsUnknown.length
+        ? "DNS checks incomplete. Email readiness unscored."
+        : `${presentHeaders.length}/${sec.headers.length} security headers active. DMARC policy: ${sec.emailDeliverability.dmarcPolicy}.`,
       strengths: secStrengths,
       issues: secIssues,
     },
@@ -771,6 +769,7 @@ export function buildDeterministicScoring(
     },
   };
 
+  if (dnsUnknown.length) categories.security.weight = 0;
   if (bestAge === null) categories.digitalAge.weight = 0;
   if (socialUnknown)
     categories.socialFootprint.weight = linkedCount ? categories.socialFootprint.weight * 0.55 : 0;
@@ -809,14 +808,17 @@ export function buildDeterministicScoring(
     differentiationNote:
       jargonFlags.length > 0
         ? `Messaging relies on generic buzzwords (${jargonFlags.join(", ")}) that weaken differentiation for ${companyProfile.industry} buyers.`
-        : `Messaging aligns with ${companyProfile.industry} terminology; differentiation depth is covered in the locked playbook.`,
+        : `Messaging aligns with ${companyProfile.industry} terminology. Compare it with how buyers describe their needs.`,
     jargonFlags,
   };
 
   // Build locked fix teasers ONLY — NO instructions, NO code, NO DNS snippets, NO rewrites
   const lockedFixTeasers: LockedFixTeaser[] = [];
 
-  if (!sec.emailDeliverability.hasDmarc || sec.emailDeliverability.dmarcPolicy === "none") {
+  if (
+    !dnsUnknown.includes("DMARC") &&
+    (!sec.emailDeliverability.hasDmarc || sec.emailDeliverability.dmarcPolicy === "none")
+  ) {
     lockedFixTeasers.push({
       phase: "Week 1",
       title: "Outbound Email Authentication Gap",
@@ -965,16 +967,16 @@ export function buildDeterministicScoring(
   };
 
   // --- Pipeline Leak / Cost-of-Inaction Model ---
-  const estimatedConversionDragPct = clamp((100 - overallScore) * 0.45);
+  const estimatedConversionDragPct = 0;
   const spfBroken =
     sec.emailDeliverability.spfStrictness === "invalid" ||
     sec.emailDeliverability.spfStrictness === "permissive" ||
     (sec.emailDeliverability.spfLookupCount ?? 0) > 10;
-  const outboundDeliverabilityRisk: PipelineLeakModel["outboundDeliverabilityRisk"] =
-    !sec.emailDeliverability.hasSpf || !sec.emailDeliverability.hasDmarc || spfBroken
+  const outboundDeliverabilityRisk: PipelineLeakModel["outboundDeliverabilityRisk"] = dnsUnknown.length
+    ? "Unknown"
+    : !sec.emailDeliverability.hasSpf || !sec.emailDeliverability.hasDmarc || spfBroken
       ? "High"
-      : sec.emailDeliverability.dmarcPolicy === "none" ||
-          sec.emailDeliverability.dkimSelectorsFound.length === 0
+      : sec.emailDeliverability.dmarcPolicy === "none" || sec.emailDeliverability.dkimSelectorsFound.length === 0
         ? "Moderate"
         : "Low";
 
@@ -996,10 +998,10 @@ export function buildDeterministicScoring(
   if (!info.trust.hasCaseStudies || !info.trust.hasTrustCenter) {
     leakDrivers.push("Missing buyer proof / compliance signals stalling mid-funnel deals.");
   }
-  if (outboundDeliverabilityRisk !== "Low") {
+  if (outboundDeliverabilityRisk !== "Low" && outboundDeliverabilityRisk !== "Unknown") {
     leakDrivers.push(
       spfBroken
-        ? `SPF DNS lookup overflow (${sec.emailDeliverability.spfLookupCount}/10 lookups) risking outbound spam placement.`
+        ? "The public SPF configuration warrants review."
         : `Outbound email deliverability exposure (${outboundDeliverabilityRisk} risk).`,
     );
   }
@@ -1022,25 +1024,24 @@ export function buildDeterministicScoring(
 
   if (spfBroken) {
     week1QuickWins.push({
-      title: "Flatten SPF Record Below 10 DNS Lookups",
+      title: "Review authorized senders and SPF evaluation",
       category: "Security & Deliverability",
       impact: "High",
-      effort: "Low",
+      effort: "Medium",
       explanation:
-        "RFC 7208 causes receiving mail servers to fail SPF with PermError when mechanisms exceed 10 DNS lookups, hurting outbound B2B inbox placement.",
-      snippetLabel: `Consolidated SPF TXT for ${target.rootDomain}`,
-      snippet: `v=spf1 include:_spf.google.com ~all`,
+        "Map current senders and nested includes with the domain administrator before changing any records.",
     });
   }
-  if (!sec.emailDeliverability.hasDmarc || sec.emailDeliverability.dmarcPolicy === "none") {
+  if (
+    !dnsUnknown.includes("DMARC") &&
+    (!sec.emailDeliverability.hasDmarc || sec.emailDeliverability.dmarcPolicy === "none")
+  ) {
     week1QuickWins.push({
       title: sec.emailDeliverability.hasDmarc ? "Enforce DMARC Email Policy" : "Publish DMARC DNS Record",
       category: "Security & Deliverability",
       impact: "High",
       effort: "Low",
-      explanation: "Prevents domain spoofing and significantly improves cold/warm B2B outbound inbox placement.",
-      snippetLabel: `DNS TXT Record for _dmarc.${target.rootDomain}`,
-      snippet: `v=DMARC1; p=quarantine; pct=100; rua=mailto:dmarc@${target.rootDomain}`,
+      explanation: "Review alignment and aggregate reports with the domain owner before changing policy.",
     });
   }
   if (missingHighHeaders.length > 0) {
@@ -1175,7 +1176,7 @@ export function buildDeterministicScoring(
     sec.emailDeliverability.hasSpf
       ? `SPF: ${sec.emailDeliverability.spfLookupCount ?? 0}/10 lookups`
       : "SPF missing",
-    abmTools.length ? `ABM/Intent: ${abmTools.join(", ")}` : "No visitor deanonymization pixel",
+    abmTools.length ? `ABM/Intent: ${abmTools.join(", ")}` : "No ABM tag observed",
     fp.martech.crmAndMap.length ? `CRM: ${fp.martech.crmAndMap.join(", ")}` : "",
   ].filter(Boolean);
 
@@ -1210,11 +1211,11 @@ export function buildDeterministicScoring(
   const geoScore = clamp(
     (fp.hasRobotsTxt ? 12 : 0) +
       (fp.hasSitemapXml ? 14 : 0) +
-      (fp.hasLlmsTxt ? 20 : 0) +
+      (fp.hasLlmsTxt ? 4 : 0) +
       (fp.aiCrawlers.length && blockedAi.length === 0 ? 20 : fp.aiCrawlers.length ? 8 : 10) +
       (fp.jsonLdTypes.length > 0 ? 18 : 0) +
-      (fp.aiReadiness?.hasEntityGraph ? 8 : 0) +
-      (fp.aiReadiness?.ssrReadable !== false && info.wordCount >= 80 ? 8 : 0),
+      (fp.aiReadiness?.hasEntityGraph ? 16 : 0) +
+      (fp.aiReadiness?.ssrReadable !== false && info.wordCount >= 80 ? 16 : 0),
   );
   const geoSignals = [
     fp.hasLlmsTxt ? "/llms.txt published" : "/llms.txt missing",
@@ -1228,56 +1229,62 @@ export function buildDeterministicScoring(
   ].filter(Boolean);
 
   const primaryMotion =
-    inboundScore >= 70 && outboundScore >= 70
-      ? "Hybrid Inbound + ABM Outbound Engine"
-      : isSaas && (info.funnel.hasTrialCta || (info.funnel.interactiveDemoTools?.length || 0) > 0)
-        ? "Product-Led / Self-Serve Inbound"
-        : abmTools.length > 0 || (outboundScore > inboundScore + 10)
-          ? "Outbound & Account-Based (ABM) Led"
-          : inboundScore >= 60
-            ? "Sales-Assisted Inbound & Consultative Capture"
-            : "Early / Relationship-Led GTM (Digital Capture Underbuilt)";
-
+    isSaas && info.funnel.hasTrialCta
+      ? "Self-service trial observed"
+      : abmTools.length
+        ? "Account marketing technology observed"
+        : hasHighIntentCta
+          ? "Sales enquiry path observed"
+          : "Sales motion unconfirmed";
+  const noAuthority =
+    socialUnknown &&
+    !linkedCount &&
+    !reviewDirs.length &&
+    !soc.hasLinkedIn &&
+    !info.trust.reviewBadges.length &&
+    !soc.founderLedSignal?.detected;
   const gtmReadiness: GtmMotionReadiness = {
     primaryMotion,
     inboundCapture: {
       score: inboundScore,
       grade: scoreToGrade(inboundScore),
-      verdict: toMotionVerdict(inboundScore),
-      summary:
-        inboundScore >= 72
+      verdict: info.reachable ? toMotionVerdict(inboundScore) : "Unknown",
+      summary: !info.reachable
+        ? "The buyer journey could not be inspected."
+        : inboundScore >= 72
           ? "Low-friction demand capture with clear buyer routing."
-          : "Conversion friction or missing instant scheduling leaks high-intent visitors.",
+          : "Review the steps from the first visit to a sales conversation.",
       signals: inboundSignals.slice(0, 4),
     },
     outboundAbm: {
       score: outboundScore,
       grade: scoreToGrade(outboundScore),
-      verdict: toMotionVerdict(outboundScore),
-      summary:
-        outboundScore >= 72
-          ? "Authenticated outbound domain posture paired with revenue tracking."
-          : "DNS authentication gaps or missing ABM intent pixels limit outbound efficiency.",
-      signals: outboundSignals.slice(0, 4),
+      verdict: dnsUnknown.length ? "Unknown" : toMotionVerdict(outboundScore),
+      summary: dnsUnknown.length
+        ? "Some DNS checks were unavailable."
+        : "Infrastructure signals only. Actual campaigns, replies and inbox placement are unknown.",
+      signals: dnsUnknown.length ? ["Incomplete checks · " + dnsUnknown.join(", ")] : outboundSignals.slice(0, 4),
     },
     socialAuthority: {
       score: socialAuthScore,
       grade: scoreToGrade(socialAuthScore),
-      verdict: toMotionVerdict(socialAuthScore),
-      summary:
-        socialAuthScore >= 72
+      verdict: noAuthority ? "Unknown" : toMotionVerdict(socialAuthScore),
+      summary: noAuthority
+        ? "Insufficient public evidence for an authority assessment."
+        : socialAuthScore >= 72
           ? "Credible social distribution and third-party ecosystem proof."
-          : "Sparse verified social channels or review directory presence weakens dark-social trust.",
+          : "Limited public distribution evidence. Check channel activity and customer references.",
       signals: socialAuthSignals.slice(0, 4),
     },
     aiSearchGeo: {
       score: geoScore,
       grade: scoreToGrade(geoScore),
-      verdict: toMotionVerdict(geoScore),
-      summary:
-        geoScore >= 72
+      verdict: info.reachable ? toMotionVerdict(geoScore) : "Unknown",
+      summary: !info.reachable
+        ? "The website could not be inspected."
+        : geoScore >= 72
           ? "Machine-readable entity schema and open AI answer-engine access."
-          : "Missing /llms.txt, schema graph, or blocked crawlers reduce AI shortlist visibility.",
+          : "Check machine readability. Actual search visibility is unmeasured.",
       signals: geoSignals.slice(0, 4),
     },
   };
@@ -1309,7 +1316,7 @@ export function buildDeterministicScoring(
     positioningAudit,
     executiveSummary: !isB2B
       ? "Insufficient evidence to confirm a B2B sales motion. Review the source material before relying on these estimates."
-      : `${target.companyName} (${target.domain}) operates in ${companyProfile.industry} (${companyProfile.niche}) and scored ${overallScore}/100 (${scoreToGrade(overallScore)}) against industry-adjusted B2B benchmarks. ${lockedFixTeasers.length} prioritized remediation opportunities were identified and locked pending a strategy review call.`,
+      : `${target.companyName} (${target.domain}) operates in ${companyProfile.industry} (${companyProfile.niche}) and scored ${overallScore}/100 (${scoreToGrade(overallScore)}) against industry-adjusted B2B benchmarks. The diagnostic highlights where buyers may need more clarity, proof or a simpler way to get in touch.`,
     topStrengths: allStrengths.length ? allStrengths : ["Website is publicly accessible for B2B buyers."],
     criticalGaps: allIssues.length ? allIssues : ["Opportunities identified for continued GTM optimization."],
     lockedFixCount: lockedFixTeasers.length,

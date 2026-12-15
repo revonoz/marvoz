@@ -11,15 +11,8 @@ export function collectEvidence(report: FullReport): Evidence[] {
     webResearch: web,
   } = report.analyzers;
   const base = classifyCompanyAndIcp(report.target, w);
-  const {
-    hasHighIntentCta,
-    highFormFriction,
-    linkedIn,
-    verifiedExternal,
-    linkedCount,
-    consistency,
-    brokenLinks,
-  } = scoringSignals(w, soc, base.isSaas);
+  const { hasHighIntentCta, highFormFriction, linkedIn, verifiedExternal, linkedCount, consistency, brokenLinks } =
+    scoringSignals(w, soc, base.isSaas);
   const fit = businessFit(w, base.companyProfile.industry);
   const list: Evidence[] = [];
   const add = (
@@ -182,21 +175,40 @@ export function collectEvidence(report: FullReport): Evidence[] {
       "Part of the 28-point header check",
     );
   const mail = s.emailDeliverability;
-  const spfPts =
-    !mail.hasSpf
-      ? 0
-      : mail.spfStrictness === "invalid" || (mail.spfLookupCount ?? 0) > 10
-        ? 2
-        : mail.spfStrictness === "permissive" || mail.spfStrictness === "neutral"
-          ? 3
-          : 7;
+  if (mail.spfEstimate !== undefined && mail.hasSpf)
+    add(
+      "security",
+      "SPF evaluation",
+      "Inferred",
+      mail.spfEstimate +
+        " estimated DNS lookups, including nested records" +
+        (mail.spfIncomplete ? " (partial)." : "."),
+      "DNS · " + report.target.rootDomain,
+      "Validation signal only",
+    );
+  const spfPts = !mail.hasSpf
+    ? 0
+    : mail.spfStrictness === "invalid" || (mail.spfLookupCount ?? 0) > 10
+      ? 2
+      : mail.spfStrictness === "permissive" || mail.spfStrictness === "neutral"
+        ? 3
+        : 7;
   for (const [key, txt, n] of [
     ["MX", mail.mxRecords.join(", "), 8],
     ["SPF", mail.spfRecord, spfPts || 7],
     ["DMARC", mail.dmarcRecord, ["quarantine", "reject"].includes(mail.dmarcPolicy) ? 10 : 5],
     ["DKIM", mail.dkimSelectorsFound.join(", "), 5],
   ] as const)
-    observations("security", key, txt, n, "DNS · " + report.target.rootDomain);
+    if (mail.dnsUnknown?.includes(key))
+      add(
+        "security",
+        key,
+        "Unknown",
+        "DNS lookup unavailable.",
+        "DNS · " + report.target.rootDomain,
+        "Excluded from score",
+      );
+    else observations("security", key, txt, n, "DNS · " + report.target.rootDomain);
   add(
     "security",
     "TLS certificate",

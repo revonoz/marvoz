@@ -1,3 +1,4 @@
+import { reserveCall } from "./sales/meter";
 import { GoogleGenAI, type GenerateContentConfig } from "@google/genai";
 import { randomUUID } from "node:crypto";
 import { estimateCostUsd, getAiConfig, recordAiUsage, reserve, safeModel } from "./aiConfig";
@@ -30,7 +31,18 @@ export async function generate(
         Buffer.byteLength(prompt) + 2048 + (options.images?.length || 0) * 4096,
         maxOutputTokens,
       ) + (options.search ? 0.014 * 6 : 0);
+    let finish;
+    try {
+      finish = reserveCall(
+        "gemini",
+        cost,
+        Buffer.byteLength(prompt) + maxOutputTokens + (options.images?.length || 0) * 4096,
+      );
+    } catch {
+      throw new AiUnavailable("Research allowance reached.");
+    }
     if (!reserve(reservation, cost)) {
+      finish?.("limited", 0, 0);
       if (model !== models.at(-1)) continue;
       throw new AiUnavailable("Insufficient local AI budget. Increase the budget or reset usage.");
     }
@@ -74,8 +86,17 @@ export async function generate(
           ? Math.max(1, response.candidates?.[0]?.groundingMetadata?.webSearchQueries?.length || 0)
           : 0,
       });
+      finish?.(
+        "ok",
+        estimateCostUsd(model, input, output) +
+          (options.search
+            ? Math.max(1, response.candidates?.[0]?.groundingMetadata?.webSearchQueries?.length || 0) * 0.014
+            : 0),
+        input + output,
+      );
       return { response, model };
     } catch (e) {
+      finish?.("failed", 0, 0);
       const msg = String(e);
       const depleted = /402|429|RESOURCE_EXHAUSTED/i.test(msg);
       await recordAiUsage({
