@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { checkRateLimit, getClientSession, isAdminAuthenticated } from "@/lib/auth";
+import {
+  checkRateLimit,
+  getClientSession,
+  isStaffAuthenticated,
+} from "@/lib/auth";
 import { listLeads, saveLead } from "@/lib/leads";
 import { canSessionAccessReport, getReport } from "@/lib/storage";
 
@@ -19,12 +23,18 @@ const schema = z
     consent: z.literal(true),
     requestType: z.enum(["Strategy session", "Growth roadmap"]),
   })
-  .refine((v) => v.preference !== "Phone" || /\d{5,}/.test(v.phone.replace(/\D/g, "")));
+  .refine(
+    (v) =>
+      v.preference !== "Phone" || /\d{5,}/.test(v.phone.replace(/\D/g, "")),
+  );
 
 export async function GET(request: Request) {
-  const admin = await isAdminAuthenticated(request);
-  if (!admin) {
-    return NextResponse.json({ error: "Admin access required." }, { status: 401 });
+  const staff = await isStaffAuthenticated(request);
+  if (!staff) {
+    return NextResponse.json(
+      { error: "Admin access required." },
+      { status: 401 },
+    );
   }
   const leads = await listLeads(50);
   return NextResponse.json({ leads });
@@ -37,10 +47,16 @@ export async function POST(request: Request) {
   }
   try {
     if (!checkRateLimit("lead:" + session.sessionId, 6, 60000).allowed)
-      return NextResponse.json({ error: "Please wait a minute before trying again." }, { status: 429 });
+      return NextResponse.json(
+        { error: "Please wait a minute before trying again." },
+        { status: 429 },
+      );
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success)
-      return NextResponse.json({ error: "Check your contact details and consent." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Check your contact details and consent." },
+        { status: 400 },
+      );
     const { reportId } = parsed.data;
     const report = await getReport(reportId);
     if (!report || !canSessionAccessReport(report, session)) {
@@ -77,6 +93,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true }, { status: 201 });
   } catch {
-    return NextResponse.json({ error: "Failed to save meeting request." }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to save meeting request." },
+      { status: 500 },
+    );
   }
 }

@@ -8,7 +8,16 @@ import type { FullReport, ReportSummary } from "./types";
 import { findInvite } from "./invites";
 
 export function stripReportForClient(report: FullReport): FullReport {
-  const { id, createdAt, features, previousScore, scoreDelta, previousCategories, visual, discoveryNote } = report;
+  const {
+    id,
+    createdAt,
+    features,
+    previousScore,
+    scoreDelta,
+    previousCategories,
+    visual,
+    discoveryNote,
+  } = report;
   const {
     websiteInfo: w,
     security: s,
@@ -16,7 +25,8 @@ export function stripReportForClient(report: FullReport): FullReport {
     digitalAge: a,
     socialFootprint: soc,
   } = report.analyzers;
-  const { domain, rootDomain, url, companyName, resolvedFromName } = report.target;
+  const { domain, rootDomain, url, companyName, resolvedFromName } =
+    report.target;
   const {
     mode,
     isB2B,
@@ -33,7 +43,9 @@ export function stripReportForClient(report: FullReport): FullReport {
     gtmReadiness,
   } = report.scoring;
   const safe = (lines: string[] = []) =>
-    (lines || []).filter((t) => !/founder|executive visibility|leader voice/i.test(t));
+    (lines || []).filter(
+      (t) => !/founder|executive visibility|leader voice/i.test(t),
+    );
   const cleanCats = Object.fromEntries(
     Object.entries(categories).map(([key, c]) => [
       key,
@@ -49,9 +61,17 @@ export function stripReportForClient(report: FullReport): FullReport {
       },
     ]),
   ) as typeof categories;
-  const guidanceData = w?.funnel && w.trust && s?.emailDeliverability ? guidance(report, plan()) : undefined;
+  const guidanceData =
+    w?.funnel && w.trust && s?.emailDeliverability
+      ? guidance(report, plan())
+      : undefined;
   const mail = s.emailDeliverability;
-  const dimension = ({ score, grade, verdict, summary }: NonNullable<typeof gtmReadiness>["inboundCapture"]) => ({
+  const dimension = ({
+    score,
+    grade,
+    verdict,
+    summary,
+  }: NonNullable<typeof gtmReadiness>["inboundCapture"]) => ({
     score,
     grade,
     verdict,
@@ -69,7 +89,14 @@ export function stripReportForClient(report: FullReport): FullReport {
     visual,
     discoveryNote,
     guidance: guidanceData,
-    target: { domain, rootDomain, url, companyName, resolvedFromName, input: domain },
+    target: {
+      domain,
+      rootDomain,
+      url,
+      companyName,
+      resolvedFromName,
+      input: domain,
+    },
     competitors: report.competitors.map(
       ({
         domain,
@@ -110,7 +137,8 @@ export function stripReportForClient(report: FullReport): FullReport {
         defaultDealSizeUsd: pipelineLeak?.defaultDealSizeUsd || 5000,
         defaultMonthlyVisitors: 2000,
         estimatedConversionDragPct: 0,
-        outboundDeliverabilityRisk: pipelineLeak?.outboundDeliverabilityRisk || "Unknown",
+        outboundDeliverabilityRisk:
+          pipelineLeak?.outboundDeliverabilityRisk || "Unknown",
         drivers: [],
       },
       categories: cleanCats,
@@ -187,7 +215,13 @@ export function stripReportForClient(report: FullReport): FullReport {
       security: {
         isHttps: s.isHttps,
         redirectsToHttps: s.redirectsToHttps,
-        tls: { valid: s.tls?.valid, issuer: "", validTo: "", daysRemaining: null, protocol: "" },
+        tls: {
+          valid: s.tls?.valid,
+          issuer: "",
+          validTo: "",
+          daysRemaining: null,
+          protocol: "",
+        },
         headers: [],
         emailDeliverability: {
           dnsUnknown: mail?.dnsUnknown,
@@ -205,41 +239,66 @@ export function stripReportForClient(report: FullReport): FullReport {
         hasRobotsTxt: d.hasRobotsTxt,
         hasSitemapXml: d.hasSitemapXml,
         hasLlmsTxt: d.hasLlmsTxt,
-        aiCrawlers: (d.aiCrawlers || []).map(({ bot, allowed }) => ({ bot, allowed, rule: "" })),
+        aiCrawlers: (d.aiCrawlers || []).map(({ bot, allowed }) => ({
+          bot,
+          allowed,
+          rule: "",
+        })),
         jsonLdTypes: [],
         contentVelocity: d.contentVelocity,
         subdomains: [],
-        martech: { analytics: [], crmAndMap: [], adPixels: [], hostingCdn: [], cmsAndFramework: [] },
+        martech: {
+          analytics: [],
+          crmAndMap: [],
+          adPixels: [],
+          hostingCdn: [],
+          cmsAndFramework: [],
+        },
       },
       socialFootprint: {
-        profiles: (soc.profiles || []).map(({ platform, url, handle, status, external, note }) => ({
-          platform,
-          url,
-          handle,
-          status,
-          external,
-          note,
-          statusCode: null,
-        })),
+        profiles: (soc.profiles || []).map(
+          ({ platform, url, handle, status, external, note }) => ({
+            platform,
+            url,
+            handle,
+            status,
+            external,
+            note,
+            statusCode: null,
+          }),
+        ),
         detectedCount: soc.detectedCount,
         hasLinkedIn: soc.hasLinkedIn,
         linkedCount: soc.linkedCount,
         linkedInOnSite: soc.linkedInOnSite,
         handleConsistency: soc.handleConsistency,
         notes: [],
-        reviewDirectories: soc.reviewDirectories?.map(({ platform, url }) => ({ platform, url, title: platform })),
+        reviewDirectories: soc.reviewDirectories?.map(({ platform, url }) => ({
+          platform,
+          url,
+          title: platform,
+        })),
       },
       digitalAge: a,
     },
   };
 }
-export function canSessionAccessReport(report: FullReport, session: Pick<ClientSession, "isAdmin" | "sessionId">) {
-  return session.isAdmin || (!!session.sessionId && report.ownerSessionId === session.sessionId);
+export function canSessionAccessReport(
+  report: FullReport,
+  session: Pick<ClientSession, "isAdmin" | "isManager" | "sessionId">,
+) {
+  return (
+    session.isAdmin ||
+    Boolean(session.isManager) ||
+    (!!session.sessionId && report.ownerSessionId === session.sessionId)
+  );
 }
 function decode(row?: { body?: unknown }): FullReport | null {
   if (!row?.body) return null;
   // Exclude retired search samples and their re-scan flag from older saved reports.
-  const { visibility, previousVisibility, ...r } = JSON.parse(String(row.body)) as FullReport & {
+  const { visibility, previousVisibility, ...r } = JSON.parse(
+    String(row.body),
+  ) as FullReport & {
     visibility?: unknown;
     previousVisibility?: unknown;
   };
@@ -281,10 +340,17 @@ function decode(row?: { body?: unknown }): FullReport | null {
   );
   // Earlier reports may contain multiple viewports. Keep the historical record intact on disk.
   if (r.visual) {
-    r.visual.views = r.visual.views.filter((view) => view.device === "desktop").slice(0, 1);
-    r.visual.vision = r.visual.vision?.filter((item) => item.device === "desktop").slice(0, 3);
+    r.visual.views = r.visual.views
+      .filter((view) => view.device === "desktop")
+      .slice(0, 1);
+    r.visual.vision = r.visual.vision
+      ?.filter((item) => item.device === "desktop")
+      .slice(0, 3);
     if (!r.visual.views.length)
-      r.visual = { views: [], note: "Desktop capture unavailable. Re-scan to try again." };
+      r.visual = {
+        views: [],
+        note: "Desktop capture unavailable. Re-scan to try again.",
+      };
   }
   // Pre-validation versions accepted partial profiles. Repair only the in-memory read.
   if (!r.scoring.companyProfile || !r.scoring.icpProfile) {
@@ -296,7 +362,12 @@ function decode(row?: { body?: unknown }): FullReport | null {
     i = r.scoring.icpProfile;
   if (p && !Array.isArray(p.coreOfferings)) p.coreOfferings = [];
   if (i)
-    for (const key of ["targetIndustries", "decisionMakers", "buyingTriggers", "painPointsSolved"] as const) {
+    for (const key of [
+      "targetIndustries",
+      "decisionMakers",
+      "buyingTriggers",
+      "painPointsSolved",
+    ] as const) {
       if (!Array.isArray(i[key])) i[key] = [];
     }
   return r;
@@ -313,7 +384,10 @@ function previous(domain: string, owner: string, exclude: string) {
 export async function getReport(id: string) {
   return decode(db().prepare("SELECT body FROM reports WHERE id=?").get(id));
 }
-export async function saveReport(report: FullReport, images: { desktop?: Buffer } = {}) {
+export async function saveReport(
+  report: FullReport,
+  images: { desktop?: Buffer } = {},
+) {
   return transaction((sql) => {
     const domain = report.target.rootDomain.toLowerCase(),
       owner = report.ownerSessionId;
@@ -322,7 +396,10 @@ export async function saveReport(report: FullReport, images: { desktop?: Buffer 
       ? {
           ...report,
           previousCategories: Object.fromEntries(
-            Object.entries(prev.scoring.categories).map(([key, c]) => [key, c.score]),
+            Object.entries(prev.scoring.categories).map(([key, c]) => [
+              key,
+              c.score,
+            ]),
           ),
           previousReportId: prev.id,
           previousScore: prev.scoring.overallScore,
@@ -331,7 +408,13 @@ export async function saveReport(report: FullReport, images: { desktop?: Buffer 
       : report;
     sql
       .prepare("INSERT INTO reports VALUES(?,?,?,?,?)")
-      .run(saved.id, owner || null, domain, saved.createdAt, JSON.stringify(saved));
+      .run(
+        saved.id,
+        owner || null,
+        domain,
+        saved.createdAt,
+        JSON.stringify(saved),
+      );
     sql
       .prepare(
         "INSERT INTO prospects(domain,latest,updated) VALUES(?,?,?) ON CONFLICT(domain) DO UPDATE SET latest=excluded.latest,updated=excluded.updated WHERE prospects.updated<=excluded.updated",
@@ -339,9 +422,14 @@ export async function saveReport(report: FullReport, images: { desktop?: Buffer 
       .run(domain, saved.id, saved.createdAt);
     if (policy().auto)
       sql
-        .prepare("INSERT INTO private_research(report,domain,state,updated) VALUES(?,?,'queued',?)")
+        .prepare(
+          "INSERT INTO private_research(report,domain,state,updated) VALUES(?,?,'queued',?)",
+        )
         .run(saved.id, domain, Date.now());
-    if (images.desktop) sql.prepare("INSERT INTO captures VALUES(?, 'desktop', ?)").run(saved.id, images.desktop);
+    if (images.desktop)
+      sql
+        .prepare("INSERT INTO captures VALUES(?, 'desktop', ?)")
+        .run(saved.id, images.desktop);
     return saved;
   });
 }
@@ -352,7 +440,11 @@ function summaries(
   code?: string,
   offset = 0,
 ): ReportSummary[] {
-  const filter = admin ? (code ? "WHERE upper(json_extract(body,'$.inviteCode'))=upper(?)" : "") : "WHERE owner=?";
+  const filter = admin
+    ? code
+      ? "WHERE upper(json_extract(body,'$.inviteCode'))=upper(?)"
+      : ""
+    : "WHERE owner=?";
   const params = admin ? (code ? [code] : []) : [owner];
   const rows = db()
     .prepare(
@@ -367,7 +459,11 @@ function summaries(
     .all(...params, limit, offset);
   return rows as unknown as ReportSummary[];
 }
-export async function listReports(limit = 15, owner?: string | null, offset = 0) {
+export async function listReports(
+  limit = 15,
+  owner?: string | null,
+  offset = 0,
+) {
   return owner ? summaries(limit, owner, false, undefined, offset) : [];
 }
 export async function listAllReportsForAdmin(limit = -1, code?: string) {
@@ -375,16 +471,23 @@ export async function listAllReportsForAdmin(limit = -1, code?: string) {
 }
 export async function deleteReport(id: string) {
   return transaction((sql) => {
-    if (!sql.prepare("DELETE FROM reports WHERE id=?").run(id).changes) return false;
+    if (!sql.prepare("DELETE FROM reports WHERE id=?").run(id).changes)
+      return false;
     sql.prepare("DELETE FROM jobs WHERE id=?").run(id);
     sql.prepare("UPDATE usage_log SET report=NULL WHERE report=?").run(id);
-    const p = sql.prepare("SELECT domain FROM prospects WHERE latest=?").get(id);
+    const p = sql
+      .prepare("SELECT domain FROM prospects WHERE latest=?")
+      .get(id);
     if (p) {
       const prev = sql
-        .prepare("SELECT id,created FROM reports WHERE domain=? ORDER BY created DESC LIMIT 1")
+        .prepare(
+          "SELECT id,created FROM reports WHERE domain=? ORDER BY created DESC LIMIT 1",
+        )
         .get(p.domain);
       if (prev)
-        sql.prepare("UPDATE prospects SET latest=?,updated=? WHERE domain=?").run(prev.id, prev.created, p.domain);
+        sql
+          .prepare("UPDATE prospects SET latest=?,updated=? WHERE domain=?")
+          .run(prev.id, prev.created, p.domain);
       else sql.prepare("DELETE FROM prospects WHERE domain=?").run(p.domain);
     }
     return true;
@@ -402,7 +505,9 @@ export async function clearAllReports() {
 export function createShare(id: string) {
   const token = randomBytes(32).toString("base64url");
   const expires = Date.now() + 7 * 86400000;
-  db().prepare("INSERT OR REPLACE INTO shares VALUES(?,?,?)").run(digest(token), id, expires);
+  db()
+    .prepare("INSERT OR REPLACE INTO shares VALUES(?,?,?)")
+    .run(digest(token), id, expires);
   return { token, expires };
 }
 export function revokeShare(id: string) {
@@ -411,12 +516,19 @@ export function revokeShare(id: string) {
 export function sharedReport(token: string) {
   const report = decode(
     db()
-      .prepare("SELECT r.body FROM reports r JOIN shares s ON r.id=s.report WHERE s.hash=? AND s.expires>?")
+      .prepare(
+        "SELECT r.body FROM reports r JOIN shares s ON r.id=s.report WHERE s.hash=? AND s.expires>?",
+      )
       .get(digest(token), Date.now()),
   );
   if (report?.inviteCode?.startsWith("INV-")) {
     const inv = findInvite(report.inviteCode);
-    if (!inv || inv.revoked || (inv.expiresAt && Date.parse(inv.expiresAt) <= Date.now())) return null;
+    if (
+      !inv ||
+      inv.revoked ||
+      (inv.expiresAt && Date.parse(inv.expiresAt) <= Date.now())
+    )
+      return null;
   }
   if (!report) return null;
   const { visual, ...shared } = stripReportForClient(report);

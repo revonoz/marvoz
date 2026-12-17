@@ -24,7 +24,10 @@ import { DeltaBadge, getGradeBadgeClass } from "@/components/ScoreRing";
 import { BRAND } from "@/lib/brand";
 import type { ProgressEvent, ProgressStepId, ReportSummary } from "@/lib/types";
 
-const STEP_LABELS: Record<Exclude<ProgressStepId, "complete" | "error">, string> = {
+const STEP_LABELS: Record<
+  Exclude<ProgressStepId, "complete" | "error">,
+  string
+> = {
   resolving: "Resolve Company / Domain",
   b2b_check: "Public Website Check",
   analyzing_info: "Website Info, Positioning & Funnel",
@@ -52,7 +55,9 @@ export default function HomePage() {
   useEffect(() => () => scanController.current?.abort(), []);
   const [authChecked, setAuthChecked] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
-  const [aiMode, setAiMode] = useState<"gemini" | "deterministic">("deterministic");
+  const [aiMode, setAiMode] = useState<"gemini" | "deterministic">(
+    "deterministic",
+  );
   const [accessCode, setAccessCode] = useState("INV-");
   const [authError, setAuthError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
@@ -67,7 +72,9 @@ export default function HomePage() {
   const [discover, setDiscover] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState("");
-  const [progress, setProgress] = useState<Partial<Record<ProgressStepId, ProgressEvent>>>({});
+  const [progress, setProgress] = useState<
+    Partial<Record<ProgressStepId, ProgressEvent>>
+  >({});
   const [recentReports, setRecentReports] = useState<ReportSummary[]>([]);
 
   const [hasMore, setHasMore] = useState(false);
@@ -77,8 +84,13 @@ export default function HomePage() {
     try {
       const res = await fetch("/api/reports?offset=" + offset);
       if (res.ok) {
-        const data = (await res.json()) as { reports: ReportSummary[]; hasMore: boolean };
-        setRecentReports((old) => (offset ? [...old, ...data.reports] : data.reports));
+        const data = (await res.json()) as {
+          reports: ReportSummary[];
+          hasMore: boolean;
+        };
+        setRecentReports((old) =>
+          offset ? [...old, ...data.reports] : data.reports,
+        );
         setHasMore(data.hasMore);
       }
     } catch {
@@ -91,12 +103,14 @@ export default function HomePage() {
   useEffect(() => {
     fetch("/api/auth")
       .then((r) => r.json())
-      .then((d: { authenticated: boolean; aiMode: "gemini" | "deterministic" }) => {
-        setAuthenticated(d.authenticated);
+      .then(
+        (d: { authenticated: boolean; aiMode: "gemini" | "deterministic" }) => {
+          setAuthenticated(d.authenticated);
 
-        setAiMode(d.aiMode);
-        if (d.authenticated) loadReports();
-      })
+          setAiMode(d.aiMode);
+          if (d.authenticated) loadReports();
+        },
+      )
       .catch(() => setAuthError("Unable to check session. Retry signing in."))
       .finally(() => setAuthChecked(true));
   }, []);
@@ -116,7 +130,10 @@ export default function HomePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code: trimmedCode }),
       });
-      const data = (await res.json()) as { authenticated?: boolean; error?: string };
+      const data = (await res.json()) as {
+        authenticated?: boolean;
+        error?: string;
+      };
       if (!res.ok || !data.authenticated) {
         setAuthError(data.error || "Invalid access code.");
         return;
@@ -133,7 +150,11 @@ export default function HomePage() {
 
   async function handleLock() {
     scanController.current?.abort();
-    await Promise.all(["/api/auth", "/api/admin/auth"].map((url) => fetch(url, { method: "DELETE" })));
+    await Promise.all(
+      ["/api/auth", "/api/admin/auth"].map((url) =>
+        fetch(url, { method: "DELETE" }),
+      ),
+    );
     setQuery("");
     setCompetitor1("");
     setCompetitor2("");
@@ -159,7 +180,9 @@ export default function HomePage() {
       const id = await runScan(
         {
           query: trimmed,
-          competitors: showCompetitors ? [competitor1, competitor2].map((t) => t.trim()).filter(Boolean) : [],
+          competitors: showCompetitors
+            ? [competitor1, competitor2].map((t) => t.trim()).filter(Boolean)
+            : [],
           visual,
           vision: visual && vision,
           discover,
@@ -170,7 +193,9 @@ export default function HomePage() {
       router.push("/report/" + id);
     } catch (e) {
       if (!scanController.current?.signal.aborted)
-        setScanError(e instanceof Error ? e.message : "Unable to scan. Please retry.");
+        setScanError(
+          e instanceof Error ? e.message : "Unable to scan. Please retry.",
+        );
     } finally {
       setScanning(false);
     }
@@ -182,7 +207,12 @@ export default function HomePage() {
     const signal = controller.signal;
     loadJob(undefined, signal)
       .then(async (job) => {
-        if (!job || !["queued", "running"].includes(job.state) || signal.aborted) return;
+        if (
+          !job ||
+          !["queued", "running"].includes(job.state) ||
+          signal.aborted
+        )
+          return;
         setScanning(true);
         try {
           const id = await runScan(job.id, setProgress, signal);
@@ -218,6 +248,9 @@ export default function HomePage() {
             <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#181C1B]/10 bg-white/90 shadow-xs">
               <MarvozMark className="h-7 w-7" />
             </div>
+            <span className="font-bold tracking-tight text-[#143D32]">
+              Marvoz.ai
+            </span>
             <div className="h-5 w-px bg-[#DCD9CF]" aria-hidden="true" />
             <div className="hidden sm:block font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-[#6E9B87]">
               {BRAND.TAGLINE}
@@ -231,7 +264,13 @@ export default function HomePage() {
             </span>
             {aiMode === "gemini" ? (
               <span className="gemini-badge hidden shrink-0 items-center gap-1.5 rounded-full py-[5px] pr-3 pl-2.5 text-[13px] leading-[18px] font-semibold tracking-tight text-[#263449] md:inline-flex">
-                <Image src="/gemini.svg" width={18} height={18} alt="" unoptimized />
+                <Image
+                  src="/gemini.svg"
+                  width={18}
+                  height={18}
+                  alt=""
+                  unoptimized
+                />
                 Gemini AI
               </span>
             ) : (
@@ -240,6 +279,13 @@ export default function HomePage() {
                 Evidence Engine
               </span>
             )}
+            <Link
+              href="/manager"
+              className="apple-press inline-flex items-center gap-1.5 rounded-full border border-[#181C1B]/10 bg-white/90 px-3.5 py-1.5 text-xs font-medium text-[#181C1B] hover:border-[#6E9B87] hover:bg-white"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-[#555E5B]" />
+              Manager
+            </Link>
             <Link
               href="/admin"
               className="apple-press inline-flex items-center gap-1.5 rounded-full border border-[#181C1B]/10 bg-white/90 px-3.5 py-1.5 text-xs font-medium text-[#181C1B] hover:border-[#6E9B87] hover:bg-white"
@@ -273,8 +319,10 @@ export default function HomePage() {
           </h1>
           <MarvozDivider className="mx-auto my-5 max-w-[180px]" />
           <p className="mt-2 text-base leading-relaxed text-[#555E5B] sm:text-lg">
-            Enter any B2B company name or website. We identify what they actually sell, map their Ideal Customer
-            Profile, and score positioning, security, MarTech, social footprint, and digital maturity.
+            Enter any B2B company name or website. We identify what they
+            actually sell, map their Ideal Customer Profile, and score
+            positioning, security, MarTech, social footprint, and digital
+            maturity.
           </p>
         </div>
 
@@ -290,9 +338,12 @@ export default function HomePage() {
                 <Lock className="h-5 w-5" />
               </div>
               <div>
-                <h2 className="text-base font-semibold text-[#181C1B]">Invite Code Required</h2>
+                <h2 className="text-base font-semibold text-[#181C1B]">
+                  Invite Code Required
+                </h2>
                 <p className="text-xs text-[#555E5B]">
-                  Enter your private invite code (e.g. INV-XXXX) to open your private workspace.
+                  Enter your private invite code (e.g. INV-XXXX) to open your
+                  private workspace.
                 </p>
               </div>
             </div>
@@ -309,9 +360,12 @@ export default function HomePage() {
                   id="access-code"
                   type="text"
                   value={accessCode}
-                  onChange={(e) => setAccessCode(formatAccessCodeInput(e.target.value))}
+                  onChange={(e) =>
+                    setAccessCode(formatAccessCodeInput(e.target.value))
+                  }
                   onFocus={(e) => {
-                    if (e.currentTarget.value === "INV-") e.currentTarget.setSelectionRange(4, 4);
+                    if (e.currentTarget.value === "INV-")
+                      e.currentTarget.setSelectionRange(4, 4);
                   }}
                   placeholder="INV-XXXX"
                   autoComplete="off"
@@ -341,7 +395,10 @@ export default function HomePage() {
           </div>
         ) : (
           <div className="mx-auto mt-10 max-w-3xl">
-            <form onSubmit={handleScan} className="apple-card rounded-[22px] p-2.5">
+            <form
+              onSubmit={handleScan}
+              className="apple-card rounded-[22px] p-2.5"
+            >
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative flex-1">
                   <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#6E9B87]" />
@@ -377,7 +434,9 @@ export default function HomePage() {
                   )}
                   Compare Competitors (Optional, up to 2)
                 </button>
-                <span className="text-xs text-[#555E5B]/80">Use official company domains.</span>
+                <span className="text-xs text-[#555E5B]/80">
+                  Use official company domains.
+                </span>
               </div>
 
               {showCompetitors && (
@@ -432,7 +491,9 @@ export default function HomePage() {
                     <span>
                       <strong>{option.label}</strong>
                       <span className="mt-1 block text-[11px] text-[#555E5B]">
-                        {i > 0 && aiMode !== "gemini" ? "Requires a Gemini key" : option.text}
+                        {i > 0 && aiMode !== "gemini"
+                          ? "Requires a Gemini key"
+                          : option.text}
                       </span>
                     </span>
                   </label>
@@ -447,13 +508,16 @@ export default function HomePage() {
                     checked={vision}
                     onChange={(e) => setVision(e.target.checked)}
                   />{" "}
-                  Send the desktop screenshot to Gemini for a brief conversion analysis
+                  Send the desktop screenshot to Gemini for a brief conversion
+                  analysis
                 </label>
               )}
               <p className="mt-3 px-2 pb-1 text-[11px] text-[#555E5B]">
-                Marvoz uses search, crawling and AI providers to research public company information. We retain the
-                report and a private company record for sales review until deleted. A scan does not subscribe you
-                to outreach. Contact details are optional and used to respond to your request.
+                Marvoz uses search, crawling and AI providers to research public
+                company information. We retain the report and a private company
+                record for sales review until deleted. A scan does not subscribe
+                you to outreach. Contact details are optional and used to
+                respond to your request.
               </p>
             </form>
 
@@ -468,7 +532,9 @@ export default function HomePage() {
             {(scanning || Object.keys(progress).length > 0) && (
               <div className="apple-card mt-6 rounded-[20px] p-6">
                 <div className="mb-4 flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-[#181C1B]">Live Analysis Pipeline</h2>
+                  <h2 className="text-sm font-semibold text-[#181C1B]">
+                    Live Analysis Pipeline
+                  </h2>
                   <span className="font-mono text-[11px] uppercase tracking-wider text-[#6E9B87]">
                     Runs in the background
                   </span>
@@ -504,8 +570,14 @@ export default function HomePage() {
                           )}
                         </div>
                         <div className="min-w-0">
-                          <div className="font-semibold">{STEP_LABELS[stepId]}</div>
-                          {ev?.message && <div className="mt-0.5 truncate opacity-80">{ev.message}</div>}
+                          <div className="font-semibold">
+                            {STEP_LABELS[stepId]}
+                          </div>
+                          {ev?.message && (
+                            <div className="mt-0.5 truncate opacity-80">
+                              {ev.message}
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -518,8 +590,12 @@ export default function HomePage() {
             {recentReports.length > 0 && (
               <section className="mt-12">
                 <div className="mb-4 flex items-center justify-between">
-                  <h2 className="text-base font-semibold text-[#181C1B]">Your workspace audits</h2>
-                  <span className="font-mono text-xs text-[#6E9B87]">{recentReports.length} shown</span>
+                  <h2 className="text-base font-semibold text-[#181C1B]">
+                    Your workspace audits
+                  </h2>
+                  <span className="font-mono text-xs text-[#6E9B87]">
+                    {recentReports.length} shown
+                  </span>
                 </div>
                 <div className="apple-card overflow-hidden rounded-[20px]">
                   <div className="overflow-x-auto">
@@ -537,10 +613,14 @@ export default function HomePage() {
                         {recentReports.map((r) => (
                           <tr key={r.id} className="hover:bg-[#F5F4F0]/60">
                             <td className="px-5 py-3.5">
-                              <div className="font-semibold text-[#181C1B]">{r.companyName}</div>
+                              <div className="font-semibold text-[#181C1B]">
+                                {r.companyName}
+                              </div>
                               <div className="text-xs text-[#555E5B]">
                                 {r.domain}
-                                {r.competitorCount > 0 ? ` · +${r.competitorCount} comp` : ""}
+                                {r.competitorCount > 0
+                                  ? ` · +${r.competitorCount} comp`
+                                  : ""}
                               </div>
                             </td>
                             <td className="px-5 py-3.5">
@@ -554,7 +634,9 @@ export default function HomePage() {
                               </div>
                             </td>
                             <td className="px-5 py-3.5 text-xs text-[#555E5B]">
-                              {r.mode === "gemini" ? "Gemini AI" : "Evidence Engine"}
+                              {r.mode === "gemini"
+                                ? "Gemini AI"
+                                : "Evidence Engine"}
                             </td>
                             <td className="tabular-nums px-5 py-3.5 font-mono text-xs text-[#555E5B]">
                               {new Date(r.createdAt).toLocaleDateString()}

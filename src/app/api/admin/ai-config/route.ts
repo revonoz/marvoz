@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { checkRateLimit, isAdminAuthenticated } from "@/lib/auth";
+import { checkRateLimit, getStaffRole } from "@/lib/auth";
 import {
   computeCreditsLeftUsd,
   getAiConfig,
@@ -10,11 +10,20 @@ import {
 import { testSerpApi } from "@/lib/serpApi";
 import { scrapePage } from "@/lib/siteCrawl";
 import { requestSearch, SearchError, searchProviders } from "@/lib/webSearch";
-import { providerKey, geminiKey, keyStatus, storeKey, validKey } from "@/lib/vault";
+import {
+  providerKey,
+  geminiKey,
+  keyStatus,
+  storeKey,
+  validKey,
+} from "@/lib/vault";
 import { generate, AiUnavailable } from "@/lib/gemini";
 
 const searchAction = z
-  .object({ action: z.enum(["save", "test"]), apiKey: z.string().trim().refine(validKey).optional() })
+  .object({
+    action: z.enum(["save", "test"]),
+    apiKey: z.string().trim().refine(validKey).optional(),
+  })
   .strict();
 const model = z.string().trim().refine(safeModel);
 const form = z
@@ -31,23 +40,31 @@ const form = z
 const json = (data: object, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 async function handle(request: Request) {
-  if (!(await isAdminAuthenticated(request))) return json({ error: "Admin access required." }, 401);
+  const role = await getStaffRole(request);
+  if (!role) return json({ error: "Admin access required." }, 401);
+  if (role !== "admin")
+    return json({ error: "Administrator access required." }, 403);
   try {
     const params = new URL(request.url).searchParams;
     if (params.has("provider")) {
       const parsed = z.enum(searchProviders).safeParse(params.get("provider"));
-      if (!parsed.success) return json({ error: "Unknown search provider." }, 400);
+      if (!parsed.success)
+        return json({ error: "Unknown search provider." }, 400);
       const provider = parsed.data;
       if (request.method === "DELETE") storeKey(null, provider);
       if (request.method === "POST") {
-        const form = searchAction.safeParse(await request.json().catch(() => null));
-        if (!form.success) return json({ error: "Check the API key format." }, 400);
+        const form = searchAction.safeParse(
+          await request.json().catch(() => null),
+        );
+        if (!form.success)
+          return json({ error: "Check the API key format." }, 400);
         const { action, apiKey } = form.data;
         const key = apiKey || (action === "test" ? providerKey(provider) : "");
         if (!key) return json({ error: "Enter a key first." }, 400);
         if (!checkRateLimit("key-test-" + provider, 12, 60000).allowed)
           return json({ error: "Too many tests. Retry in a minute." }, 429);
-        if (provider === "firecrawl") await scrapePage(key, "https://example.com/");
+        if (provider === "firecrawl")
+          await scrapePage(key, "https://example.com/");
         else if (provider === "serpapi") await testSerpApi(key);
         else await requestSearch(key, "example.com", 1);
         if (action === "save") storeKey(key, provider);
@@ -61,10 +78,17 @@ async function handle(request: Request) {
     } else if (request.method === "POST") {
       const result = form.safeParse(await request.json().catch(() => null));
       if (!result.success)
-        return json({ error: "Check the model ID, budget and key. Retired keys are blocked." }, 400);
+        return json(
+          {
+            error:
+              "Check the model ID, budget and key. Retired keys are blocked.",
+          },
+          400,
+        );
       const input = result.data;
       if (input.testConnection || input.saveKey) {
-        if (input.saveKey && !input.apiKey) return json({ error: "Enter a new key first." }, 400);
+        if (input.saveKey && !input.apiKey)
+          return json({ error: "Enter a new key first." }, 400);
         if (!checkRateLimit("key-test", 12, 60000).allowed)
           return json({ error: "Too many tests. Try again in a minute." }, 429);
         const { response, model } = await generate("Reply only with OK", {
@@ -73,7 +97,11 @@ async function handle(request: Request) {
           config: { maxOutputTokens: 768 },
           timeout: 15000,
         });
-        if (!response.text?.trim()) return json({ error: "No response text. Try a different model." }, 422);
+        if (!response.text?.trim())
+          return json(
+            { error: "No response text. Try a different model." },
+            422,
+          );
         tested = model;
         if (input.saveKey) {
           storeKey(input.apiKey!);
@@ -89,8 +117,15 @@ async function handle(request: Request) {
       creditsLeftUsd: computeCreditsLeftUsd(config),
       apiKeyConfigured: !!geminiKey(),
       keyStatus: keyStatus(),
-      searchKeys: { serpapi: keyStatus("serpapi"), firecrawl: keyStatus("firecrawl"), exa: keyStatus("exa") },
-      availableModels: request.method === "GET" ? await listAvailableGeminiModels() : undefined,
+      searchKeys: {
+        serpapi: keyStatus("serpapi"),
+        firecrawl: keyStatus("firecrawl"),
+        exa: keyStatus("exa"),
+      },
+      availableModels:
+        request.method === "GET"
+          ? await listAvailableGeminiModels()
+          : undefined,
     });
   } catch (e) {
     return json(

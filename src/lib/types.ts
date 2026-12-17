@@ -1,6 +1,11 @@
 export type Grade = "A+" | "A" | "B+" | "B" | "C+" | "C" | "D" | "F";
 
-export type CategoryKey = "websiteInfo" | "security" | "digitalFootprint" | "socialFootprint" | "digitalAge";
+export type CategoryKey =
+  | "websiteInfo"
+  | "security"
+  | "digitalFootprint"
+  | "socialFootprint"
+  | "digitalAge";
 
 export interface AnalysisRequest {
   query: string;
@@ -107,7 +112,8 @@ export interface WebsiteInfoResult {
   growth: {
     careersPageExists: boolean;
     atsTools: string[];
-    hiringFocus?: "GTM & Sales" | "Engineering & Product" | "Balanced" | "Unverified";
+    hiringFocus?:
+      "GTM & Sales" | "Engineering & Product" | "Balanced" | "Unverified";
   };
 }
 
@@ -140,7 +146,8 @@ export interface SecurityResult {
     spfEstimate?: number;
     spfIncomplete?: boolean;
     spfLookupCount?: number;
-    spfStrictness?: "strict" | "softfail" | "neutral" | "permissive" | "invalid" | "missing";
+    spfStrictness?:
+      "strict" | "softfail" | "neutral" | "permissive" | "invalid" | "missing";
     hasDmarc: boolean;
     dmarcRecord: string;
     dmarcPolicy: "none" | "quarantine" | "reject" | "missing";
@@ -173,7 +180,12 @@ export interface ContentVelocity {
   updatesLast90Days: number;
   totalDatedUrls: number;
   hasRssFeed: boolean;
-  status: "Active (<30d)" | "Moderate (30-90d)" | "Stale (90-180d)" | "Dormant (180d+)" | "Unknown";
+  status:
+    | "Active (<30d)"
+    | "Moderate (30-90d)"
+    | "Stale (90-180d)"
+    | "Dormant (180d+)"
+    | "Unknown";
 }
 
 export interface DigitalFootprintResult {
@@ -206,10 +218,22 @@ export interface DigitalFootprintResult {
 export interface SocialProfile {
   external?: boolean;
   sourceUrl?: string;
-  platform: "LinkedIn" | "X / Twitter" | "YouTube" | "GitHub" | "Instagram" | "Facebook";
+  platform:
+    | "LinkedIn"
+    | "X / Twitter"
+    | "YouTube"
+    | "GitHub"
+    | "Instagram"
+    | "Facebook";
   url: string;
   handle: string;
-  status: "verified" | "discovered" | "bot_protected" | "unreachable" | "missing" | "unknown";
+  status:
+    | "verified"
+    | "discovered"
+    | "bot_protected"
+    | "unreachable"
+    | "missing"
+    | "unknown";
   statusCode: number | null;
   note: string;
 }
@@ -257,7 +281,12 @@ export interface DigitalAgeResult {
   waybackAvailable: boolean;
   earliestArchiveDate: string | null;
   archiveAgeYears: number | null;
-  maturityTier: "Emerging (<2y)" | "Growth (2–5y)" | "Established (5–10y)" | "Veteran (10y+)" | "Unknown";
+  maturityTier:
+    | "Emerging (<2y)"
+    | "Growth (2–5y)"
+    | "Established (5–10y)"
+    | "Veteran (10y+)"
+    | "Unknown";
   notes: string[];
 }
 
@@ -410,6 +439,18 @@ export interface InviteCode {
   revoked: boolean;
 }
 
+export interface ManagerCodeRecord {
+  id: string;
+  codePreview: string;
+  label: string;
+  createdAt: string;
+  expiresAt: string | null;
+  maxUses: number | null;
+  usesCount: number;
+  lastUsedAt: string | null;
+  revoked: boolean;
+}
+
 export interface PositioningAudit {
   fiveSecondVerdict: "Clear" | "Somewhat Clear" | "Unclear";
   whatTheySell: string;
@@ -501,7 +542,9 @@ export interface FullReport {
     digitalAge: DigitalAgeResult;
     webResearch?: WebResearchResult;
   };
-  scoring: Omit<AiScoringResult, "buyingCommittee"> & { buyingCommittee?: BuyingCommitteeReadiness };
+  scoring: Omit<AiScoringResult, "buyingCommittee"> & {
+    buyingCommittee?: BuyingCommitteeReadiness;
+  };
   competitors: CompetitorSummary[];
   evidence?: Evidence[]; // Admin-only score breakdown.
   visual?: VisualAudit;

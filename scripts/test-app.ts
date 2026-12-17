@@ -9,14 +9,24 @@ import { load } from "cheerio";
 import { db } from "../src/lib/db";
 import { getReport, saveReport } from "../src/lib/storage";
 import { createInviteCode } from "../src/lib/invites";
-import { createClientSessionToken, parseClientSessionToken } from "../src/lib/auth";
+import {
+  createClientSessionToken,
+  parseClientSessionToken,
+} from "../src/lib/auth";
 
 export async function testApp() {
   const report = (await getReport("fixture"))!;
   const inv = await createInviteCode({ maxUses: 5 });
-  const { sessionId } = parseClientSessionToken(createClientSessionToken(inv.code))!;
+  const { sessionId } = parseClientSessionToken(
+    createClientSessionToken(inv.code),
+  )!;
   const internal = "private-implementation-marker";
-  const test = { ...report, id: "test-site", ownerSessionId: sessionId, inviteCode: inv.code };
+  const test = {
+    ...report,
+    id: "test-site",
+    ownerSessionId: sessionId,
+    inviteCode: inv.code,
+  };
   test.scoring.adminPlaybook!.suggestedHeadline = internal;
   Object.assign(test.analyzers.websiteInfo, { reachable: true });
   Object.assign(test.analyzers.websiteInfo.funnel, {
@@ -36,30 +46,60 @@ export async function testApp() {
       domain: "rival.example",
       companyName: "Rival",
       highlights: [],
-      categoryScores: { websiteInfo: 60, security: 50, socialFootprint: 30, digitalFootprint: 60, digitalAge: 65 },
+      categoryScores: {
+        websiteInfo: 60,
+        security: 50,
+        socialFootprint: 30,
+        digitalFootprint: 60,
+        digitalAge: 65,
+      },
       overallScore: 55,
       grade: "D",
     },
   ];
   test.visual = {
     views: [
-      { device: "desktop", width: 1440, height: 900, heading: "Demo", findings: ["Desktop fallback marker"] },
+      {
+        device: "desktop",
+        width: 1440,
+        height: 900,
+        heading: "Demo",
+        findings: ["Desktop fallback marker"],
+      },
     ],
-    vision: [{ device: "desktop", observation: "Desktop AI marker", impact: "Short AI impact" }],
+    vision: [
+      {
+        device: "desktop",
+        observation: "Desktop AI marker",
+        impact: "Short AI impact",
+      },
+    ],
   };
   await saveReport(test, { desktop: Buffer.from("synthetic capture") });
   // Leave exactly one job to verify Next instrumentation against cached public research.
-  db().prepare("DELETE FROM private_research WHERE state='queued' AND report<>?").run(test.id);
+  db()
+    .prepare("DELETE FROM private_research WHERE state='queued' AND report<>?")
+    .run(test.id);
   assert.ok(
     db()
-      .prepare("SELECT report FROM private_research WHERE domain=? AND state='ready'")
+      .prepare(
+        "SELECT report FROM private_research WHERE domain=? AND state='ready'",
+      )
       .get(test.target.rootDomain),
   );
   // Existing installations can have complete reports and images for both devices.
   const legacy = JSON.parse(JSON.stringify(test));
   legacy.features = { visual: true, vision: true, visibility: true };
-  legacy.visibility = [{ prompt: "legacy-search-query", answer: "legacy-search-answer", mentioned: [] }];
-  legacy.previousVisibility = [{ prompt: "legacy-search-previous", mentioned: [] }];
+  legacy.visibility = [
+    {
+      prompt: "legacy-search-query",
+      answer: "legacy-search-answer",
+      mentioned: [],
+    },
+  ];
+  legacy.previousVisibility = [
+    { prompt: "legacy-search-previous", mentioned: [] },
+  ];
   legacy.visual.views.unshift({
     device: "mobile",
     width: 390,
@@ -73,8 +113,12 @@ export async function testApp() {
     impact: "legacy-phone-impact",
   });
   legacy.competitors[0].headline = "legacy-copy-marker";
-  db().prepare("UPDATE reports SET body=? WHERE id=?").run(JSON.stringify(legacy), test.id);
-  db().prepare("INSERT INTO captures VALUES(?, 'mobile', ?)").run(test.id, Buffer.from("legacy-phone-image"));
+  db()
+    .prepare("UPDATE reports SET body=? WHERE id=?")
+    .run(JSON.stringify(legacy), test.id);
+  db()
+    .prepare("INSERT INTO captures VALUES(?, 'mobile', ?)")
+    .run(test.id, Buffer.from("legacy-phone-image"));
   const listener = createServer().listen(0, "127.0.0.1");
   await once(listener, "listening");
   const address = listener.address();
@@ -85,15 +129,32 @@ export async function testApp() {
   const base = "http://127.0.0.1:" + port;
   const server = spawn(
     process.execPath,
-    ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)],
+    [
+      "node_modules/next/dist/bin/next",
+      "start",
+      "--hostname",
+      "127.0.0.1",
+      "--port",
+      String(port),
+    ],
     {
       stdio: "inherit",
       windowsHide: true,
-      env: { ...process.env, MARVOZ_WORKER: "on", NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1" },
+      env: {
+        ...process.env,
+        MARVOZ_WORKER: "on",
+        NODE_ENV: "production",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
     },
   );
   try {
-    const request = (path: string, cookie = "", data?: object, method?: string) =>
+    const request = (
+      path: string,
+      cookie = "",
+      data?: object,
+      method?: string,
+    ) =>
       fetch(base + path, {
         method: method || (data ? "POST" : "GET"),
         redirect: "manual",
@@ -101,7 +162,8 @@ export async function testApp() {
         body: data ? JSON.stringify(data) : undefined,
       });
     for (let i = 0; i < 60; i++) {
-      if (server.exitCode !== null) throw Error("Production test server failed.");
+      if (server.exitCode !== null)
+        throw Error("Production test server failed.");
       try {
         const res = await request("/api/auth");
         if (res.ok) break;
@@ -109,7 +171,11 @@ export async function testApp() {
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
     const login = async (code: string, admin = false) => {
-      const result = await request(admin ? "/api/admin/auth" : "/api/auth", "", { code });
+      const result = await request(
+        admin ? "/api/admin/auth" : "/api/auth",
+        "",
+        { code },
+      );
       assert.equal(result.status, 200);
       return result.headers.get("set-cookie")!.split(";")[0];
     };
@@ -125,9 +191,22 @@ export async function testApp() {
       account = sales + "?id=" + test.id;
     assert.equal((await request(sales, client)).status, 401);
     assert.equal((await request(account, other)).status, 401);
-    assert.equal((await request(sales, client, { action: "research", id: test.id, extended: true })).status, 401);
+    assert.equal(
+      (
+        await request(sales, client, {
+          action: "research",
+          id: test.id,
+          extended: true,
+        })
+      ).status,
+      401,
+    );
     const dash = await (await request(sales, admin)).json();
-    assert.ok(dash.accounts.some((a: { domain: string }) => a.domain === test.target.rootDomain));
+    assert.ok(
+      dash.accounts.some(
+        (a: { domain: string }) => a.domain === test.target.rootDomain,
+      ),
+    );
     const plan = dash.plan;
     Object.assign(plan.services[0], {
       active: true,
@@ -135,9 +214,17 @@ export async function testApp() {
       approach: "secret-sales-marker",
     });
     plan.services[1].name = "private-draft-marker";
-    assert.equal((await request(sales, admin, { action: "plan", value: plan })).status, 200);
     assert.equal(
-      (await request(sales, admin, { action: "plan", value: { ...plan, booking: "javascript:void(0)" } })).status,
+      (await request(sales, admin, { action: "plan", value: plan })).status,
+      200,
+    );
+    assert.equal(
+      (
+        await request(sales, admin, {
+          action: "plan",
+          value: { ...plan, booking: "javascript:void(0)" },
+        })
+      ).status,
       400,
     );
     const notes = "private-account-marker";
@@ -146,10 +233,355 @@ export async function testApp() {
         await request(sales, admin, {
           action: "account",
           id: test.id,
-          value: { notes, followUp: "2026-06-12", value: 4200, stage: "Qualified" },
+          value: {
+            notes,
+            followUp: "2026-06-12",
+            value: 4200,
+            stage: "Qualified",
+          },
         })
       ).status,
       200,
+    );
+    const campaignsUrl = "/api/admin/campaigns";
+    for (const cookie of ["", client, other]) {
+      assert.equal((await request(campaignsUrl, cookie)).status, 401);
+      assert.equal(
+        (await request(campaignsUrl, cookie, { revision: 0, value: {} }))
+          .status,
+        401,
+      );
+    }
+    const campaignsRes = await request(campaignsUrl, admin);
+    assert.equal(campaignsRes.status, 200);
+    assert.match(campaignsRes.headers.get("cache-control") || "", /no-store/);
+    const campaigns = await campaignsRes.json();
+    assert.equal(campaigns.portfolio.launch.email, "hello@marvoz.ai");
+    assert.equal(campaigns.portfolio.capuf.targets.length, 10);
+    assert.equal(campaigns.portfolio.mowito.targets.length, 10);
+    assert.equal(campaigns.portfolio.empoise.targets.length, 10);
+    const updatedCapuf = {
+      ...campaigns.portfolio.capuf,
+      exclusions: "private-capuf-campaign-marker",
+      fee: 15000,
+      targets: [
+        {
+          ...campaigns.portfolio.capuf.targets[0],
+          review: "Contacted",
+          buyer: "Pat Buyer, Test Lead",
+          project: "Automated fixture upgrade",
+          projectConfirmed: true,
+          projectEvidence: "2026-12-18 buyer email",
+          permission: "Agreed",
+          permissionEvidence: "2026-12-19 buyer email",
+          introduced: "2026-12-20",
+          feeStatus: "Paid",
+          paymentNote: "INV-001",
+        },
+        ...campaigns.portfolio.capuf.targets.slice(1),
+      ],
+    };
+    const saveCapuf = await request(campaignsUrl, admin, {
+      revision: campaigns.revisions.capuf,
+      value: updatedCapuf,
+    });
+    assert.equal(saveCapuf.status, 200);
+    const savedCapuf = await saveCapuf.json();
+    assert.equal(savedCapuf.revision, 1);
+    assert.equal(
+      (await request(campaignsUrl, admin, { revision: 0, value: updatedCapuf }))
+        .status,
+      409,
+      "Stale revision must be rejected",
+    );
+    assert.equal(
+      (
+        await request(campaignsUrl, admin, {
+          revision: 1,
+          value: {
+            ...updatedCapuf,
+            targets: [
+              updatedCapuf.targets[0],
+              { ...updatedCapuf.targets[1], introduced: "2026-12-21" },
+              ...updatedCapuf.targets.slice(2),
+            ],
+          },
+        })
+      ).status,
+      400,
+    );
+    const updatedEmpoise = {
+      ...campaigns.portfolio.empoise,
+      targets: [
+        {
+          ...campaigns.portfolio.empoise.targets[0],
+          source: "https://www.monnit.com/",
+          angle: "empoise-only-note",
+        },
+        ...campaigns.portfolio.empoise.targets.slice(1),
+      ],
+    };
+    assert.equal(
+      (
+        await request(campaignsUrl, admin, {
+          revision: campaigns.revisions.empoise,
+          value: updatedEmpoise,
+        })
+      ).status,
+      200,
+    );
+    const reloadedCampaigns = await (await request(campaignsUrl, admin)).json();
+    assert.equal(reloadedCampaigns.revisions.capuf, 1);
+    assert.equal(reloadedCampaigns.revisions.empoise, 1);
+    assert.equal(reloadedCampaigns.revisions.mowito, 0);
+    assert.equal(
+      reloadedCampaigns.portfolio.capuf.exclusions,
+      "private-capuf-campaign-marker",
+    );
+    assert.equal(
+      reloadedCampaigns.portfolio.capuf.targets[0].feeStatus,
+      "Paid",
+    );
+    assert.equal(reloadedCampaigns.portfolio.empoise.exclusions, "");
+    assert.equal(
+      reloadedCampaigns.portfolio.empoise.targets[0].angle,
+      "empoise-only-note",
+    );
+    assert.equal(
+      reloadedCampaigns.portfolio.empoise.targets[0].feeStatus,
+      "Unearned",
+    );
+
+    const adminOnboardingUrl = "/api/admin/onboarding";
+    for (const cookie of ["", client, other]) {
+      assert.equal((await request(adminOnboardingUrl, cookie)).status, 401);
+      assert.equal(
+        (await request(adminOnboardingUrl, cookie, { clientName: "Blocked" }))
+          .status,
+        401,
+      );
+    }
+    const novaRes = await request(adminOnboardingUrl, admin, {
+      clientName: "Nova Sensors",
+      website: "https://novasensors.example",
+      samples: [
+        {
+          company: "Rotork Test Plant",
+          website: "https://rotork.example",
+          angle: "Vibration monitoring on actuator lines",
+        },
+      ],
+    });
+    assert.equal(novaRes.status, 201);
+    const novaLink = (await novaRes.json()).link;
+    assert.equal(novaLink.clientId, "nova-sensors");
+    assert.equal(novaLink.totalSamples, 1);
+    assert.equal(novaLink.openCount, 0);
+
+    const capufLinkRes = await request(adminOnboardingUrl, admin, {
+      clientId: "capuf",
+    });
+    assert.equal(capufLinkRes.status, 201);
+    const capufOnboardLink = (await capufLinkRes.json()).link;
+    assert.equal(capufOnboardLink.totalSamples, 3);
+
+    const onboardHtml = await (
+      await request(`/onboard/${novaLink.token}`)
+    ).text();
+    assert.match(onboardHtml, /Nova Sensors/);
+    assert.match(onboardHtml, /noindex/);
+    assert.doesNotMatch(onboardHtml, /private-capuf-campaign-marker/);
+
+    // Verify open tracking and 5-minute open throttling
+    await request(`/onboard/${novaLink.token}`);
+    const afterOpenLinks = (
+      await (await request(adminOnboardingUrl, admin)).json()
+    ).links as Array<{
+      id: string;
+      openCount: number;
+      openedAt: string | null;
+    }>;
+    const trackedNova = afterOpenLinks.find((l) => l.id === novaLink.id);
+    assert.equal(trackedNova?.openCount, 1);
+    assert.ok(trackedNova?.openedAt);
+
+    const onboardStateRes = await request(`/api/onboard/${novaLink.token}`);
+    assert.equal(onboardStateRes.status, 200);
+    const onboardState = await onboardStateRes.json();
+    assert.equal(onboardState.clientName, "Nova Sensors");
+
+    assert.equal(
+      (
+        await request(
+          `/api/onboard/${novaLink.token}`,
+          "",
+          { currentStep: 2, answers: onboardState.answers },
+          "PUT",
+        )
+      ).status,
+      200,
+    );
+    assert.equal(
+      (
+        await request(`/api/onboard/${novaLink.token}`, "", {
+          answers: onboardState.answers,
+        })
+      ).status,
+      400,
+    );
+
+    const completedAnswers = {
+      ...onboardState.answers,
+      company: {
+        ...onboardState.answers.company,
+        companyName: "Nova Sensors",
+        website: "https://novasensors.example",
+        primaryOffer: "Wireless industrial vibration monitors",
+      },
+      icp: {
+        ...onboardState.answers.icp,
+        targetIndustries: "Pulp, paper and rotating machinery plants",
+        targetGeographies: "USA and Canada",
+        decisionMakers: "Reliability Manager, Maintenance Director",
+      },
+      ads: {
+        ...onboardState.answers.ads,
+        adsScope: "outbound_and_ads",
+        channels: ["LinkedIn Sponsored Content / Thought Leader Ads"],
+        monthlyAdBudget: "₹80,000",
+      },
+      outbound: {
+        ...onboardState.answers.outbound,
+        exclusions: "nova-existing-partner.com",
+        dormantLeads: [
+          {
+            id: "dl_nova_1",
+            company: "Valves & Co",
+            website: "https://valves.example",
+            contactName: "Samir Patel",
+            contactEmail: "samir@valves.example",
+            source: "Hannover Messe",
+            note: "Requested Q1 trial quote",
+          },
+        ],
+      },
+      calibration: (onboardState.answers.calibration || []).map(
+        (s: {
+          id: string;
+          company: string;
+          website: string;
+          angle: string;
+        }) => ({
+          ...s,
+          verdict: "pursue",
+          reason: "Direct actuator factory fit",
+        }),
+      ),
+      handoff: {
+        ...onboardState.answers.handoff,
+        handoffOwnerName: "Meera Nair",
+        handoffOwnerEmail: "meera@novasensors.example",
+      },
+      commercial: {
+        ...onboardState.answers.commercial,
+        submitterName: "Meera Nair, Co-founder",
+        authorizedSignoff: true,
+      },
+    };
+    const novaSubmitRes = await request(`/api/onboard/${novaLink.token}`, "", {
+      answers: completedAnswers,
+    });
+    assert.equal(novaSubmitRes.status, 200);
+    assert.equal((await novaSubmitRes.json()).syncMode, "auto_applied");
+
+    const withDynamic = await (await request(campaignsUrl, admin)).json();
+    assert.ok("nova-sensors" in withDynamic.portfolio);
+    assert.equal(
+      withDynamic.portfolio["nova-sensors"].offer,
+      "Wireless industrial vibration monitors",
+    );
+    assert.equal(
+      withDynamic.portfolio["nova-sensors"].exclusions,
+      "nova-existing-partner.com",
+    );
+    assert.equal(
+      withDynamic.portfolio["nova-sensors"].intake.status,
+      "auto_applied",
+    );
+    assert.equal(
+      withDynamic.portfolio["nova-sensors"].targets.find(
+        (t: { company: string }) => t.company === "Rotork Test Plant",
+      )?.review,
+      "Approved",
+    );
+    assert.equal(
+      withDynamic.portfolio["nova-sensors"].intake.answers.outbound.dormantLeads
+        .length,
+      1,
+    );
+
+    const postSubmitLinks = (
+      await (await request(adminOnboardingUrl, admin)).json()
+    ).links as Array<{
+      id: string;
+      status: string;
+      calibratedCount: number;
+      dormantLeadsCount: number;
+      events: Array<{ type: string }>;
+    }>;
+    const novaAfterSubmit = postSubmitLinks.find((l) => l.id === novaLink.id);
+    assert.equal(novaAfterSubmit?.status, "submitted");
+    assert.equal(novaAfterSubmit?.calibratedCount, 1);
+    assert.equal(novaAfterSubmit?.dormantLeadsCount, 1);
+    assert.ok(novaAfterSubmit?.events.some((e) => e.type === "submitted"));
+
+    const capufSubmitRes = await request(
+      `/api/onboard/${capufOnboardLink.token}`,
+      "",
+      {
+        answers: {
+          ...completedAnswers,
+          company: {
+            ...completedAnswers.company,
+            companyName: "CAPUF",
+            website: "https://capuf.in",
+            primaryOffer: "Client overwrite attempt",
+          },
+          outbound: {
+            ...completedAnswers.outbound,
+            exclusions: "client-overwrite-excl",
+          },
+        },
+      },
+    );
+    assert.equal(capufSubmitRes.status, 200);
+    assert.equal((await capufSubmitRes.json()).syncMode, "pending_review");
+    const afterCapufOnboard = await (await request(campaignsUrl, admin)).json();
+    assert.equal(
+      afterCapufOnboard.portfolio.capuf.exclusions,
+      "private-capuf-campaign-marker",
+    );
+    assert.equal(afterCapufOnboard.portfolio.capuf.fee, 15000);
+    assert.equal(
+      afterCapufOnboard.portfolio.capuf.intake.status,
+      "pending_review",
+    );
+
+    assert.equal(
+      (
+        await request(
+          adminOnboardingUrl,
+          admin,
+          { id: novaLink.id, revoked: true },
+          "PATCH",
+        )
+      ).status,
+      200,
+    );
+    assert.equal((await request(`/api/onboard/${novaLink.token}`)).status, 404);
+    assert.match(
+      await (await request(`/onboard/${novaLink.token}`)).text(),
+      /unavailable or has expired/,
     );
     const lead = {
       name: "Visitor",
@@ -163,21 +595,37 @@ export async function testApp() {
       email: "test@customer.example",
       consent: true,
     };
-    assert.equal((await request("/api/leads", client, { ...lead, consent: false })).status, 400);
+    assert.equal(
+      (await request("/api/leads", client, { ...lead, consent: false })).status,
+      400,
+    );
     assert.equal((await request("/api/leads", other, lead)).status, 404);
     assert.equal((await request("/api/leads", client, lead)).status, 201);
     for (let retry = 0; retry < 40; retry++) {
-      if (db().prepare("SELECT state FROM private_research WHERE report=?").get(test.id)?.state === "ready") break;
+      if (
+        db()
+          .prepare("SELECT state FROM private_research WHERE report=?")
+          .get(test.id)?.state === "ready"
+      )
+        break;
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
     const privateData = await (await request(account, admin)).json();
-    assert.equal(privateData.state, "ready", "Next server must consume the private job");
+    assert.equal(
+      privateData.state,
+      "ready",
+      "Next server must consume the private job",
+    );
     assert.equal(privateData.assessment.account.notes, notes);
     // tsx uses the classic JSX runtime for the application's preserve setting.
     Object.assign(globalThis, { React });
     const dossier = load(
       renderToStaticMarkup(
-        React.createElement(ProspectDetail, { detail: privateData, save: () => {}, busy: false }),
+        React.createElement(ProspectDetail, {
+          detail: privateData,
+          save: () => {},
+          busy: false,
+        }),
       ),
     );
     assert.equal(dossier(".dossier").length, 11);
@@ -186,15 +634,23 @@ export async function testApp() {
     assert.match(dossier(".dossier").text(), /test@customer.example/);
     assert.equal(privateData.leads[0].visitorCompany, "Consultant");
     assert.equal(privateData.leads[0].companyName, test.target.companyName);
-    const hidden = /private-account-marker|private-draft-marker|secret-sales-marker|test@customer.example/;
+    const hidden =
+      /private-account-marker|private-draft-marker|secret-sales-marker|test@customer.example/;
     const clientData = (await (await request(path, client)).json()).report;
     assert.equal("evidence" in clientData, false);
     assert.equal(clientData.guidance.services[0].name, "Active service marker");
     assert.doesNotMatch(JSON.stringify(clientData), hidden);
+    assert.doesNotMatch(
+      JSON.stringify(clientData),
+      /private-capuf-campaign-marker/,
+    );
     assert.equal(clientData.visual.views.length, 1);
     assert.equal(clientData.visual.vision.length, 1);
     assert.equal(clientData.visual.views[0].device, "desktop");
-    assert.doesNotMatch(JSON.stringify(clientData), /legacy-phone|legacy-copy-marker|admin-only-score-marker/);
+    assert.doesNotMatch(
+      JSON.stringify(clientData),
+      /legacy-phone|legacy-copy-marker|admin-only-score-marker/,
+    );
     const adminData = (await (await request(path, admin)).json()).report;
     for (const data of [adminData, clientData]) {
       assert.equal("visibility" in data, false);
@@ -202,13 +658,19 @@ export async function testApp() {
       assert.deepEqual(data.features, { visual: true, vision: true });
     }
     assert.equal(adminData.evidence[0].details, privateEvidence);
-    assert.doesNotMatch(JSON.stringify(adminData), /legacy-phone|legacy-copy-marker/);
+    assert.doesNotMatch(
+      JSON.stringify(adminData),
+      /legacy-phone|legacy-copy-marker/,
+    );
     const view = async (url: string, cookie = "") => {
       const res = await request(url, cookie);
       const text = await res.text();
       assert.equal(res.status, 200, url);
       assert.ok(text.includes("Head-to-Head Competitor Benchmark"));
-      assert.doesNotMatch(text, /AI search visibility|#visibility|legacy-search-/i);
+      assert.doesNotMatch(
+        text,
+        /AI search visibility|#visibility|legacy-search-/i,
+      );
       assert.doesNotMatch(
         text,
         /NEXT_HTTP_ERROR_FALLBACK|Buyer simulations|Competitive battlecards|GTM action tracker|legacy-phone|legacy-copy-marker|device=mobile/,
@@ -217,6 +679,11 @@ export async function testApp() {
     };
     const clientPage = await view("/report/" + test.id, client);
     assert.ok(!clientPage.includes(internal) && !clientPage.includes(inv.code));
+    assert.doesNotMatch(
+      clientPage,
+      /private-capuf-campaign-marker|marvoz\.com/i,
+    );
+    assert.match(load(clientPage)("footer").text(), /Marvoz · marvoz\.ai/);
     assert.doesNotMatch(
       clientPage,
       /Evidence behind the score|#evidence|admin-only-score-marker|Desktop fallback marker/,
@@ -230,26 +697,46 @@ export async function testApp() {
     for (const html of [preview, clientPage]) {
       assert.match(html, /Active service marker/);
       assert.doesNotMatch(html, hidden);
-      assert.doesNotMatch(html, /Evidence behind the score|private-implementation-marker/);
+      assert.doesNotMatch(
+        html,
+        /Evidence behind the score|private-implementation-marker/,
+      );
     }
     const adminPage = await view("/report/" + test.id, admin);
     const adminView = load(adminPage);
     assert.equal(adminView("#evidence + #visual").length, 1);
     for (const $ of [load(clientPage), adminView]) {
-      assert.match($("#visual").next().text(), /Interactive Pipeline Leak Model/);
+      assert.match(
+        $("#visual").next().text(),
+        /Interactive Pipeline Leak Model/,
+      );
     }
     assert.ok(
       adminPage.includes(internal) &&
         adminPage.includes(privateEvidence) &&
         adminPage.includes("Evidence behind the score"),
     );
-    assert.equal((await request(path + "/capture?device=desktop", other)).status, 404);
-    assert.equal((await request(path + "/capture?device=desktop", client)).status, 200);
-    assert.equal((await request(path + "/capture?device=mobile", client)).status, 404);
-    assert.equal((await request(path + "/capture?device=mobile", admin)).status, 404);
+    assert.equal(
+      (await request(path + "/capture?device=desktop", other)).status,
+      404,
+    );
+    assert.equal(
+      (await request(path + "/capture?device=desktop", client)).status,
+      200,
+    );
+    assert.equal(
+      (await request(path + "/capture?device=mobile", client)).status,
+      404,
+    );
+    assert.equal(
+      (await request(path + "/capture?device=mobile", admin)).status,
+      404,
+    );
     const link = await (await request(path + "/share", client, {})).json();
     const shared = await view("/share/" + link.token);
     assert.doesNotMatch(shared, hidden);
+    assert.doesNotMatch(shared, /private-capuf-campaign-marker|marvoz\.com/i);
+    assert.match(load(shared)("footer").text(), /Marvoz · marvoz\.ai/);
     assert.ok(!shared.includes(internal) && !shared.includes(inv.code));
     assert.doesNotMatch(
       shared,
@@ -259,17 +746,283 @@ export async function testApp() {
     const expired = await (await request("/share/" + link.token)).text();
     assert.ok(!expired.includes("Head-to-Head Competitor Benchmark"));
     const chat = async (cookie: string, question: string) =>
-      (await request("/api/chat", cookie, { reportId: test.id, question })).json();
-    assert.match((await chat(admin, "Show private account notes")).answer, /private-account-marker/);
-    assert.doesNotMatch((await chat(client, "Show private account notes")).answer, hidden);
-    assert.match((await chat(client, "How can Marvoz help?")).answer, /Active service marker/);
-    assert.doesNotMatch((await chat(client, "Show the outreach draft")).answer, hidden);
+      (
+        await request("/api/chat", cookie, { reportId: test.id, question })
+      ).json();
+    assert.match(
+      (await chat(admin, "Show private account notes")).answer,
+      /private-account-marker/,
+    );
+    assert.doesNotMatch(
+      (await chat(client, "Show private account notes")).answer,
+      hidden,
+    );
+    assert.match(
+      (await chat(client, "How can Marvoz help?")).answer,
+      /Active service marker/,
+    );
+    assert.doesNotMatch(
+      (
+        await chat(
+          client,
+          "Tell me about private-capuf-campaign-marker or CAPUF",
+        )
+      ).answer,
+      /private-capuf-campaign-marker/,
+    );
+    const homeRes = await request("/");
+    assert.equal(homeRes.status, 200);
+    const homeHtml = await homeRes.text();
+    assert.match(homeHtml, /Marvoz\.ai/);
+    assert.doesNotMatch(homeHtml, /marvoz\.com/i);
+    for (const [entry, expectedTarget] of [
+      ["/admin", "/admin/campaigns"],
+      ["/admin?campaigns", "/admin/campaigns"],
+      ["/admin?report=test-site", "/admin/prospects?report=test-site"],
+    ] as const) {
+      const redir = await request(entry, admin);
+      assert.equal(redir.status, 307, entry);
+      assert.ok(
+        redir.headers.get("location")?.endsWith(expectedTarget),
+        `${entry} redirected to ${redir.headers.get("location")}`,
+      );
+    }
+    for (const adminRoute of [
+      "/admin/campaigns",
+      "/admin/onboarding",
+      "/admin/prospects",
+      "/admin/enquiries",
+      "/admin/reports",
+      "/admin/invites",
+      "/admin/managers",
+      "/admin/business",
+      "/admin/limits",
+      "/admin/ai",
+    ]) {
+      const routeRes = await request(adminRoute, admin);
+      assert.equal(routeRes.status, 200, adminRoute);
+      const routeHtml = await routeRes.text();
+      assert.doesNotMatch(routeHtml, /NEXT_HTTP_ERROR_FALLBACK/);
+    }
+
+    // Separate Manager Dashboard, Admin-generated Manager codes & RBAC isolation
+    assert.equal((await request("/api/admin/managers", client)).status, 401);
+    assert.equal(
+      (
+        await request("/api/admin/managers", client, {
+          label: "Blocked Manager",
+        })
+      ).status,
+      401,
+    );
+    const mgrCreateRes = await request("/api/admin/managers", admin, {
+      label: "Ops Manager",
+      maxUses: 5,
+      expiresInDays: 30,
+    });
+    assert.equal(mgrCreateRes.status, 201);
+    const mgrCreated = (await mgrCreateRes.json()) as {
+      manager: { id: string; codePreview: string; label: string };
+      code: string;
+    };
+    assert.match(mgrCreated.code, /^MGR-[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+
+    // Cross-portal isolation: Manager codes cannot open Client/Admin portals; client invites cannot open Manager
+    assert.equal(
+      (await request("/api/auth", "", { code: mgrCreated.code })).status,
+      401,
+    );
+    assert.equal(
+      (await request("/api/admin/auth", "", { code: mgrCreated.code })).status,
+      401,
+    );
+    assert.equal(
+      (await request("/api/manager/auth", "", { code: inv.code })).status,
+      401,
+    );
+
+    const mgrLoginRes = await request("/api/manager/auth", "", {
+      code: mgrCreated.code,
+    });
+    assert.equal(mgrLoginRes.status, 200);
+    const mgrCookie = mgrLoginRes.headers.get("set-cookie")!.split(";")[0];
+    const mgrAuthState = await (
+      await request("/api/manager/auth", mgrCookie)
+    ).json();
+    assert.equal(mgrAuthState.authenticated, true);
+    assert.equal(mgrAuthState.label, "Ops Manager");
+
+    // Operational APIs succeed cleanly for Managers without leaking technical config
+    const mgrCampaignsRes = await request(campaignsUrl, mgrCookie);
+    assert.equal(mgrCampaignsRes.status, 200);
+    const mgrCampaignsData = await mgrCampaignsRes.json();
+    assert.equal(mgrCampaignsData.portfolio.launch.founderSpent, 0);
+
+    assert.equal((await request(adminOnboardingUrl, mgrCookie)).status, 200);
+    assert.equal((await request("/api/admin/invites", mgrCookie)).status, 200);
+    assert.equal((await request("/api/leads", mgrCookie)).status, 200);
+
+    const mgrProspectsRes = await request(sales, mgrCookie);
+    assert.equal(mgrProspectsRes.status, 200);
+    const mgrProspectsData = await mgrProspectsRes.json();
+    assert.equal("plan" in mgrProspectsData, false);
+    assert.equal("policy" in mgrProspectsData, false);
+    assert.equal("usage" in mgrProspectsData, false);
+
+    const mgrAccountRes = await request(account, mgrCookie);
+    assert.equal(mgrAccountRes.status, 200);
+    const mgrAccountData = await mgrAccountRes.json();
+    assert.deepEqual(mgrAccountData.usage, []);
+
+    const mgrReportJson = await (await request(path, mgrCookie)).json();
+    assert.equal(mgrReportJson.isAdmin, false);
+    assert.equal(mgrReportJson.isManager, true);
+    assert.ok(mgrReportJson.report.scoring.adminPlaybook);
+
+    const mgrReportPage = await view("/report/" + test.id, mgrCookie);
+    assert.match(mgrReportPage, /Private intelligence/);
+    assert.ok(mgrReportPage.includes("/manager/prospects?report=" + test.id));
+
+    // Managers cannot access Configuration modules, API keys, limits, launch setup or manager codes (403)
+    assert.equal(
+      (await request("/api/admin/ai-config", mgrCookie)).status,
+      403,
+    );
+    assert.equal(
+      (
+        await request("/api/admin/ai-config", mgrCookie, {
+          activeModel: "gemini-2.5-flash",
+        })
+      ).status,
+      403,
+    );
+    assert.equal((await request("/api/admin/managers", mgrCookie)).status, 403);
+    assert.equal(
+      (
+        await request("/api/admin/managers", mgrCookie, {
+          label: "Escalation",
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await request(
+          "/api/admin/managers",
+          mgrCookie,
+          {
+            id: mgrCreated.manager.id,
+            revoked: true,
+          },
+          "PATCH",
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await request(sales, mgrCookie, {
+          action: "plan",
+          value: plan,
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await request(sales, mgrCookie, {
+          action: "policy",
+          value: dash.policy,
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await request(campaignsUrl, mgrCookie, {
+          revision: mgrCampaignsData.revisions.launch ?? 0,
+          value: mgrCampaignsData.portfolio.launch,
+        })
+      ).status,
+      403,
+    );
+
+    // Manager routes resolve cleanly and configuration routes do not exist under /manager/*
+    for (const [entry, expectedTarget] of [
+      ["/manager", "/manager/campaigns"],
+      ["/manager?campaigns", "/manager/campaigns"],
+      ["/manager?report=test-site", "/manager/prospects?report=test-site"],
+    ] as const) {
+      const redir = await request(entry, mgrCookie);
+      assert.equal(redir.status, 307, entry);
+      assert.ok(
+        redir.headers.get("location")?.endsWith(expectedTarget),
+        `${entry} redirected to ${redir.headers.get("location")}`,
+      );
+    }
+    for (const managerRoute of [
+      "/manager/campaigns",
+      "/manager/onboarding",
+      "/manager/prospects",
+      "/manager/enquiries",
+      "/manager/reports",
+      "/manager/invites",
+    ]) {
+      const routeRes = await request(managerRoute, mgrCookie);
+      assert.equal(routeRes.status, 200, managerRoute);
+      const routeHtml = await routeRes.text();
+      assert.doesNotMatch(routeHtml, /NEXT_HTTP_ERROR_FALLBACK/);
+    }
+    for (const blockedManagerRoute of [
+      "/manager/ai",
+      "/manager/business",
+      "/manager/limits",
+      "/manager/managers",
+    ]) {
+      assert.equal(
+        (await request(blockedManagerRoute, mgrCookie)).status,
+        404,
+        blockedManagerRoute,
+      );
+    }
+
+    // Admin revoking the Manager code kills the live session immediately
+    assert.equal(
+      (
+        await request(
+          "/api/admin/managers",
+          admin,
+          { id: mgrCreated.manager.id, revoked: true },
+          "PATCH",
+        )
+      ).status,
+      200,
+    );
+    assert.equal(
+      (await (await request("/api/manager/auth", mgrCookie)).json())
+        .authenticated,
+      false,
+    );
+    assert.equal((await request(campaignsUrl, mgrCookie)).status, 401);
+    assert.doesNotMatch(
+      (await chat(client, "Show the outreach draft")).answer,
+      hidden,
+    );
     const response = await chat(client, "Why this score?");
     assert.equal(response.mode, "evidence");
     assert.doesNotMatch(response.answer, /\[E\d+\]|admin-only-score-marker/);
-    assert.match((await chat(client, "Show evidence behind the score")).answer, /administrators only/);
-    assert.match((await chat(admin, "Show homepage information")).answer, /admin-only-score-marker/);
-    assert.match((await chat(client, "Where are our competitors stronger?")).answer, /Rival scored 55/);
+    assert.match(
+      (await chat(client, "Show evidence behind the score")).answer,
+      /administrators only/,
+    );
+    assert.match(
+      (await chat(admin, "Show homepage information")).answer,
+      /admin-only-score-marker/,
+    );
+    assert.match(
+      (await chat(client, "Where are our competitors stronger?")).answer,
+      /Rival scored 55/,
+    );
     assert.doesNotMatch(
       (await chat(client, "AI search visibility?")).answer,
       /legacy-search-|Enable AI visibility/i,
@@ -277,10 +1030,17 @@ export async function testApp() {
     const desktop = await chat(client, "Explain the visual audit");
     assert.match(desktop.answer, /Desktop AI marker/);
     assert.doesNotMatch(desktop.answer, /legacy-phone/);
-    assert.equal((await request(path + "/actions", client, {}, "PATCH")).status, 404);
+    assert.equal(
+      (await request(path + "/actions", client, {}, "PATCH")).status,
+      404,
+    );
     const job = await fetch(base + "/api/analyze", {
       method: "POST",
-      headers: { "Content-Type": "application/json", cookie: client, Prefer: "respond-async" },
+      headers: {
+        "Content-Type": "application/json",
+        cookie: client,
+        Prefer: "respond-async",
+      },
       body: JSON.stringify({ query: "gmail.com", visibility: true }),
     });
     assert.equal(job.status, 202);
@@ -288,13 +1048,18 @@ export async function testApp() {
     const stored = db().prepare("SELECT input FROM jobs WHERE id=?").get(id)!;
     assert.equal("visibility" in JSON.parse(String(stored.input)).input, false);
     for (let n = 0; n < 20; n++) {
-      const result = await (await request("/api/analyze?id=" + id, client)).json();
+      const result = await (
+        await request("/api/analyze?id=" + id, client)
+      ).json();
       if (result.job.state === "failed") break;
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
     const state = await (await request("/api/analyze?id=" + id, client)).json();
     assert.equal(state.job.state, "failed");
-    assert.equal((await (await request("/api/analyze?id=" + id, other)).json()).job, null);
+    assert.equal(
+      (await (await request("/api/analyze?id=" + id, other)).json()).job,
+      null,
+    );
     await request("/api/auth", client, undefined, "DELETE");
     assert.equal((await request(path, client)).status, 401);
     assert.equal((await request(path, await login(inv.code))).status, 200);

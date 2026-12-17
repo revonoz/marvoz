@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
 import { getClientSession } from "@/lib/auth";
-import { canSessionAccessReport, getReport, stripReportForClient } from "@/lib/storage";
+import {
+  canSessionAccessReport,
+  getReport,
+  stripReportForClient,
+} from "@/lib/storage";
 
 export async function GET(
   request: Request,
-  context: { params: Promise<{ id: string }> }
+  context: { params: Promise<{ id: string }> },
 ) {
   const session = await getClientSession(request);
   if (!session.authenticated) {
@@ -15,8 +19,10 @@ export async function GET(
   if (!report || !canSessionAccessReport(report, session)) {
     return NextResponse.json({ error: "Report not found." }, { status: 404 });
   }
+  const isStaff = session.isAdmin || Boolean(session.isManager);
   return NextResponse.json({
-    report: session.isAdmin ? report : stripReportForClient(report),
+    report: isStaff ? report : stripReportForClient(report),
     isAdmin: session.isAdmin,
+    isManager: Boolean(session.isManager),
   });
 }

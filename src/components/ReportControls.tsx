@@ -3,11 +3,29 @@ import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Check, Copy, ArrowLeft, MessageSquare, Printer, RefreshCw, Share2, X } from "lucide-react";
+import {
+  Check,
+  Copy,
+  ArrowLeft,
+  MessageSquare,
+  Printer,
+  RefreshCw,
+  Share2,
+  X,
+} from "lucide-react";
 import { runScan } from "@/lib/scanClient";
 import type { AnalysisRequest } from "@/lib/types";
-const AnalystDrawer = dynamic(() => import("./AnalystDrawer").then((m) => m.AnalystDrawer), { ssr: false });
-export function CopySnippetButton({ text, label = "Copy" }: { text: string; label?: string }) {
+const AnalystDrawer = dynamic(
+  () => import("./AnalystDrawer").then((m) => m.AnalystDrawer),
+  { ssr: false },
+);
+export function CopySnippetButton({
+  text,
+  label = "Copy",
+}: {
+  text: string;
+  label?: string;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -23,7 +41,11 @@ export function CopySnippetButton({ text, label = "Copy" }: { text: string; labe
       }}
       className="no-print inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
     >
-      {copied ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+      {copied ? (
+        <Check className="h-3 w-3 text-emerald-600" />
+      ) : (
+        <Copy className="h-3 w-3" />
+      )}
       {copied ? "Copied" : label}
     </button>
   );
@@ -32,6 +54,8 @@ export function CopySnippetButton({ text, label = "Copy" }: { text: string; labe
 export function ReportControls({
   id,
   admin,
+  dashboardHref = "/admin",
+  dashboardLabel = "Admin",
   preview,
   shared,
   name,
@@ -40,6 +64,8 @@ export function ReportControls({
   preview?: boolean;
   id: string;
   admin: boolean;
+  dashboardHref?: string;
+  dashboardLabel?: string;
   shared: boolean;
   name: string;
   input: AnalysisRequest;
@@ -80,9 +106,15 @@ export function ReportControls({
     setBusy(true);
     setMessage("");
     try {
-      const response = await fetch("/api/reports/" + id + "/share", { method: remove ? "DELETE" : "POST" });
+      const response = await fetch("/api/reports/" + id + "/share", {
+        method: remove ? "DELETE" : "POST",
+      });
       if (!response.ok) throw Error();
-      setLink(remove ? "" : location.origin + "/share/" + (await response.json()).token);
+      setLink(
+        remove
+          ? ""
+          : location.origin + "/share/" + (await response.json()).token,
+      );
       if (remove) setMessage("Shared access revoked.");
     } catch {
       setMessage("Could not change access. Sign in again and retry.");
@@ -97,19 +129,30 @@ export function ReportControls({
           {shared ? (
             <strong className="text-sm">Marvoz · Read-only report</strong>
           ) : (
-            <Link className="gtm-btn" href={admin ? "/admin" : "/"}>
+            <Link className="gtm-btn" href={admin ? dashboardHref : "/"}>
               <ArrowLeft size={14} />
-              {admin ? "Admin" : "Workspace"}
+              {admin ? dashboardLabel : "Workspace"}
             </Link>
           )}
           <div className="flex flex-wrap gap-2">
             {!shared && (
               <>
-                <button className="gtm-btn" disabled={scanning} onClick={rescan}>
-                  <RefreshCw size={14} className={scanning ? "animate-spin" : ""} />
+                <button
+                  className="gtm-btn"
+                  disabled={scanning}
+                  onClick={rescan}
+                >
+                  <RefreshCw
+                    size={14}
+                    className={scanning ? "animate-spin" : ""}
+                  />
                   {scanning ? "Scanning…" : "Re-scan"}
                 </button>
-                <button className="gtm-btn" onClick={() => setShare((v) => !v)} aria-expanded={share}>
+                <button
+                  className="gtm-btn"
+                  onClick={() => setShare((v) => !v)}
+                  aria-expanded={share}
+                >
                   <Share2 size={14} />
                   Share
                 </button>
@@ -125,7 +168,10 @@ export function ReportControls({
               </a>
             )}
             {!shared && !preview && (
-              <button className="gtm-btn primary" onClick={() => setDrawer("open")}>
+              <button
+                className="gtm-btn primary"
+                onClick={() => setDrawer("open")}
+              >
                 <MessageSquare size={15} />
                 Ask the analyst
               </button>
@@ -133,13 +179,18 @@ export function ReportControls({
           </div>
           {share && (
             <div className="w-full rounded-xl border border-[#DCD9CF] bg-white p-4 text-xs">
-              <button className="float-right" aria-label="Close sharing" onClick={() => setShare(false)}>
+              <button
+                className="float-right"
+                aria-label="Close sharing"
+                onClick={() => setShare(false)}
+              >
                 <X size={16} />
               </button>
               <strong>Share a read-only diagnostic report</strong>
               <p className="my-2">
-                Anyone with the link can read the findings for seven days. The desktop audit, score evidence, chat
-                and private playbook stay hidden. Creating a link replaces the previous one.
+                Anyone with the link can read the findings for seven days. The
+                desktop audit, score evidence, chat and private playbook stay
+                hidden. Creating a link replaces the previous one.
               </p>
               {link && (
                 <div className="mb-2 flex gap-2">
@@ -153,10 +204,18 @@ export function ReportControls({
                   <CopySnippetButton text={link} label="Copy link" />
                 </div>
               )}
-              <button className="gtm-btn primary" disabled={busy} onClick={() => change()}>
+              <button
+                className="gtm-btn primary"
+                disabled={busy}
+                onClick={() => change()}
+              >
                 Create link
               </button>{" "}
-              <button className="gtm-btn" disabled={busy} onClick={() => change(true)}>
+              <button
+                className="gtm-btn"
+                disabled={busy}
+                onClick={() => change(true)}
+              >
                 Revoke link
               </button>
             </div>

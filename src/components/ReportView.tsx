@@ -26,9 +26,18 @@ import {
 import { MarvozDivider, MarvozMark } from "@/components/MarvozLogo";
 import { MeetingGate } from "@/components/MeetingGate";
 import { PipelineLeakCalculator } from "@/components/PipelineLeakCalculator";
-import { DeltaBadge, getGradeBadgeClass, ScoreRing } from "@/components/ScoreRing";
+import {
+  DeltaBadge,
+  getGradeBadgeClass,
+  ScoreRing,
+} from "@/components/ScoreRing";
 import { BRAND } from "@/lib/brand";
-import type { CategoryKey, CompetitorCapabilities, FullReport, RoadmapItem } from "@/lib/types";
+import type {
+  CategoryKey,
+  CompetitorCapabilities,
+  FullReport,
+  RoadmapItem,
+} from "@/lib/types";
 
 function AdminRoadmapCard({ item }: { item: RoadmapItem }) {
   const impactStyle =
@@ -41,24 +50,32 @@ function AdminRoadmapCard({ item }: { item: RoadmapItem }) {
     <div className="print-break-inside-avoid rounded-xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <div className="text-sm font-semibold text-slate-900">{item.title}</div>
+          <div className="text-sm font-semibold text-slate-900">
+            {item.title}
+          </div>
           <div className="text-xs text-slate-500">{item.category}</div>
         </div>
         <div className="flex items-center gap-1.5 text-[11px] font-medium">
-          <span className={`rounded-full border px-2 py-0.5 ${impactStyle}`}>{item.impact} Impact</span>
+          <span className={`rounded-full border px-2 py-0.5 ${impactStyle}`}>
+            {item.impact} Impact
+          </span>
           <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-600">
             {item.effort} Effort
           </span>
         </div>
       </div>
-      <p className="mt-2 text-xs leading-relaxed text-slate-600">{item.explanation}</p>
+      <p className="mt-2 text-xs leading-relaxed text-slate-600">
+        {item.explanation}
+      </p>
       {item.snippet && (
         <div className="mt-3 overflow-hidden rounded-lg border border-[#DCD9CF] bg-[#181C1B]">
           <div className="flex items-center justify-between border-b border-white/10 px-3 py-1.5 text-[11px] text-[#F5F4F0]/70">
             <span>{item.snippetLabel || "Recommended Snippet"}</span>
             <CopySnippetButton text={item.snippet} />
           </div>
-          <pre className="overflow-x-auto p-3 text-xs leading-relaxed text-[#6E9B87]">{item.snippet}</pre>
+          <pre className="overflow-x-auto p-3 text-xs leading-relaxed text-[#6E9B87]">
+            {item.snippet}
+          </pre>
         </div>
       )}
     </div>
@@ -70,11 +87,15 @@ export function ReportView({
   isAdmin = false,
   preview = false,
   shared = false,
+  dashboardHref = "/admin",
+  dashboardLabel = "Admin",
 }: {
   report: FullReport;
   isAdmin?: boolean;
   preview?: boolean;
   shared?: boolean;
+  dashboardHref?: string;
+  dashboardLabel?: string;
 }) {
   const { target, scoring, analyzers, competitors } = report;
   const { websiteInfo: info } = analyzers;
@@ -130,7 +151,9 @@ export function ReportView({
     outboundDeliverabilityRisk: "Moderate" as const,
     defaultDealSizeUsd: 25000,
     defaultMonthlyVisitors: 2500,
-    drivers: ["Positioning, proof, and outbound trust gaps identified during the diagnostic."],
+    drivers: [
+      "Positioning, proof, and outbound trust gaps identified during the diagnostic.",
+    ],
   };
 
   const categoryOrder: CategoryKey[] = [
@@ -148,7 +171,10 @@ export function ReportView({
       info.funnel.hasTrialCta ||
       (info.funnel.interactiveDemoTools?.length || 0) > 0,
     publicPricing: info.funnel.hasPublicPricing,
-    buyerProof: info.trust.hasCaseStudies || info.trust.hasCustomerLogos || info.trust.hasTestimonials,
+    buyerProof:
+      info.trust.hasCaseStudies ||
+      info.trust.hasCustomerLogos ||
+      info.trust.hasTestimonials,
     enforcedDmarc:
       !!scoring.categories.security.weight &&
       (analyzers.security.emailDeliverability.dmarcPolicy === "reject" ||
@@ -157,7 +183,8 @@ export function ReportView({
       guide?.tracking ||
       analyzers.digitalFootprint.martech.adPixels.length > 0 ||
       (analyzers.digitalFootprint.martech.abmAndIntent?.length || 0) > 0,
-    activeContent: analyzers.digitalFootprint.contentVelocity?.status === "Active (<30d)",
+    activeContent:
+      analyzers.digitalFootprint.contentVelocity?.status === "Active (<30d)",
     aiCrawlerReady:
       analyzers.digitalFootprint.hasLlmsTxt ||
       (analyzers.digitalFootprint.aiCrawlers.length > 0 &&
@@ -173,10 +200,17 @@ export function ReportView({
   ).flatMap(([key, title]) => {
     const other = competitors.find((c) => !c.error && c.capabilities?.[key]);
     return other && !clientCapabilities[key] && info.reachable
-      ? [other.companyName + " shows " + title + " that we could not verify on your site."]
+      ? [
+          other.companyName +
+            " shows " +
+            title +
+            " that we could not verify on your site.",
+        ]
       : [];
   });
-  const hasCapabilityMatrix = competitors.some((c) => !c.error && c.capabilities);
+  const hasCapabilityMatrix = competitors.some(
+    (c) => !c.error && c.capabilities,
+  );
 
   return (
     <div className="min-h-screen bg-[#F5F4F0] pb-16 text-[#181C1B]">
@@ -186,18 +220,29 @@ export function ReportView({
         id={report.id}
         preview={preview}
         admin={isAdmin}
+        dashboardHref={dashboardHref}
+        dashboardLabel={dashboardLabel}
         shared={shared}
         input={{
           rescanOf: report.id,
           query: target.domain,
-          competitors: shared ? [] : competitors.map((c) => c.domain).filter(Boolean),
+          competitors: shared
+            ? []
+            : competitors.map((c) => c.domain).filter(Boolean),
           ...report.features,
         }}
       />
       <main className="mx-auto max-w-6xl space-y-7 px-6 pt-8">
         {isAdmin && (
           <div className="no-print flex flex-wrap gap-2">
-            <a className="gtm-btn primary" href={"/admin?report=" + report.id}>
+            <a
+              className="gtm-btn primary"
+              href={
+                dashboardHref +
+                "/prospects?report=" +
+                encodeURIComponent(report.id)
+              }
+            >
               Private intelligence
             </a>
             <a className="gtm-btn" href={"?client=1"}>
@@ -211,7 +256,9 @@ export function ReportView({
             <div className="flex items-center gap-3">
               <MarvozMark className="h-8 w-8" />
               <div>
-                <div className="text-lg font-bold text-[#181C1B]">{BRAND.COMPANY_NAME}</div>
+                <div className="text-lg font-bold text-[#181C1B]">
+                  {BRAND.COMPANY_NAME}
+                </div>
                 <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#6E9B87]">
                   {BRAND.TAGLINE}
                 </div>
@@ -242,12 +289,16 @@ export function ReportView({
                   }`}
                 >
                   <Sparkles className="h-3 w-3 text-[#6E9B87]" />
-                  {scoring.mode === "gemini" ? "Gemini Industry AI" : "Industry-Adaptive Engine"}
+                  {scoring.mode === "gemini"
+                    ? "Gemini Industry AI"
+                    : "Industry-Adaptive Engine"}
                 </span>
                 <DeltaBadge delta={report.scoreDelta} />
               </div>
 
-              <h1 className="mt-3 text-3xl font-bold tracking-tight text-[#181C1B]">{target.companyName}</h1>
+              <h1 className="mt-3 text-3xl font-bold tracking-tight text-[#181C1B]">
+                {target.companyName}
+              </h1>
               <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-[#555E5B]">
                 <a
                   href={target.url}
@@ -259,22 +310,39 @@ export function ReportView({
                   <ExternalLink className="h-3 w-3" />
                 </a>
                 <span>•</span>
-                <span>Scanned {new Date(report.createdAt).toLocaleString()}</span>
+                <span>
+                  Scanned {new Date(report.createdAt).toLocaleString()}
+                </span>
                 <span>•</span>
                 <span>
-                  {scoring.isB2B ? "B2B fit" : "Uncertain B2B fit"} · {scoring.b2bConfidence}% signal score
+                  {scoring.isB2B ? "B2B fit" : "Uncertain B2B fit"} ·{" "}
+                  {scoring.b2bConfidence}% signal score
                 </span>
               </div>
 
-              <p className="mt-4 text-sm leading-relaxed text-slate-700">{scoring.executiveSummary}</p>
+              <p className="mt-4 text-sm leading-relaxed text-slate-700">
+                {scoring.executiveSummary}
+              </p>
             </div>
 
             <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-100 bg-slate-50 px-8 py-6">
-              <ScoreRing score={scoring.overallScore} grade={scoring.grade} size={136} />
-              <div className="mt-2 text-xs font-semibold text-slate-600">GTM readiness score</div>
-              {guide && <p className="mt-2 max-w-52 text-center text-xs text-slate-500">{guide.coverage}</p>}
+              <ScoreRing
+                score={scoring.overallScore}
+                grade={scoring.grade}
+                size={136}
+              />
+              <div className="mt-2 text-xs font-semibold text-slate-600">
+                GTM readiness score
+              </div>
+              {guide && (
+                <p className="mt-2 max-w-52 text-center text-xs text-slate-500">
+                  {guide.coverage}
+                </p>
+              )}
               {report.previousScore !== undefined && (
-                <div className="mt-1 text-[11px] text-slate-500">Previous: {report.previousScore}/100</div>
+                <div className="mt-1 text-[11px] text-slate-500">
+                  Previous: {report.previousScore}/100
+                </div>
               )}
             </div>
           </div>
@@ -345,7 +413,10 @@ export function ReportView({
         </section>
 
         {(showEvidence || showVisual || showBenchmark) && (
-          <nav className="no-print flex flex-wrap gap-2" aria-label="Audit sections">
+          <nav
+            className="no-print flex flex-wrap gap-2"
+            aria-label="Audit sections"
+          >
             {showBenchmark && (
               <a className="gtm-btn" href="#benchmark">
                 Competitor benchmark
@@ -369,9 +440,12 @@ export function ReportView({
           <section className="print-break-inside-avoid rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-7">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
-                <h2 className="text-lg font-bold text-slate-900">GTM readiness</h2>
+                <h2 className="text-lg font-bold text-slate-900">
+                  GTM readiness
+                </h2>
                 <p className="text-xs text-slate-500">
-                  How buyers find you, evaluate your offer and start a conversation.
+                  How buyers find you, evaluate your offer and start a
+                  conversation.
                 </p>
               </div>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-[#143D32]/25 bg-[#143D32]/5 px-3 py-1 text-xs font-semibold text-[#143D32]">
@@ -412,7 +486,11 @@ export function ReportView({
                         ? "border-amber-200 bg-amber-50 text-amber-700"
                         : "border-red-200 bg-red-50 text-red-700";
                 const barStyle =
-                  dim.score >= 72 ? "bg-emerald-500" : dim.score >= 48 ? "bg-amber-500" : "bg-red-500";
+                  dim.score >= 72
+                    ? "bg-emerald-500"
+                    : dim.score >= 48
+                      ? "bg-amber-500"
+                      : "bg-red-500";
                 return (
                   <div
                     key={title}
@@ -424,15 +502,21 @@ export function ReportView({
                           <Icon className="h-4 w-4 text-[#143D32]" />
                           {title}
                         </span>
-                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeStyle}`}>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeStyle}`}
+                        >
                           {dim.verdict}
                         </span>
                       </div>
                       {dim.verdict !== "Unknown" && (
                         <>
                           <div className="mt-3 flex items-baseline justify-between">
-                            <span className="text-2xl font-bold text-slate-900">{dim.score}</span>
-                            <span className="text-[11px] font-semibold text-slate-500">{dim.grade}</span>
+                            <span className="text-2xl font-bold text-slate-900">
+                              {dim.score}
+                            </span>
+                            <span className="text-[11px] font-semibold text-slate-500">
+                              {dim.grade}
+                            </span>
                           </div>
                           <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                             <div
@@ -442,7 +526,9 @@ export function ReportView({
                           </div>
                         </>
                       )}
-                      <p className="mt-2.5 text-[11px] leading-relaxed text-slate-600">{dim.summary}</p>
+                      <p className="mt-2.5 text-[11px] leading-relaxed text-slate-600">
+                        {dim.summary}
+                      </p>
                     </div>
                     {isAdmin && dim.signals.length > 0 && (
                       <div className="mt-3 flex flex-wrap gap-1 border-t border-slate-200/80 pt-2.5">
@@ -469,37 +555,59 @@ export function ReportView({
             <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5">
               <Building2 className="h-5 w-5 text-blue-600" />
               <div>
-                <h2 className="text-base font-bold text-slate-900">Company &amp; Industry Intelligence</h2>
-                <p className="text-xs text-slate-500">Auto-discovered from homepage &amp; company pages</p>
+                <h2 className="text-base font-bold text-slate-900">
+                  Company &amp; Industry Intelligence
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Auto-discovered from homepage &amp; company pages
+                </p>
               </div>
             </div>
             <dl className="mt-4 space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <dt className="text-[11px] font-medium text-slate-500">Industry</dt>
-                  <dd className="mt-0.5 font-bold text-slate-900">{companyProfile.industry}</dd>
+                  <dt className="text-[11px] font-medium text-slate-500">
+                    Industry
+                  </dt>
+                  <dd className="mt-0.5 font-bold text-slate-900">
+                    {companyProfile.industry}
+                  </dd>
                 </div>
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                  <dt className="text-[11px] font-medium text-slate-500">Niche / Focus</dt>
-                  <dd className="mt-0.5 font-bold text-slate-900">{companyProfile.niche}</dd>
+                  <dt className="text-[11px] font-medium text-slate-500">
+                    Niche / Focus
+                  </dt>
+                  <dd className="mt-0.5 font-bold text-slate-900">
+                    {companyProfile.niche}
+                  </dd>
                 </div>
               </div>
               <div>
                 <dt className="font-semibold text-slate-700">What They Do</dt>
-                <dd className="mt-1 leading-relaxed text-slate-600">{companyProfile.whatTheyDo}</dd>
+                <dd className="mt-1 leading-relaxed text-slate-600">
+                  {companyProfile.whatTheyDo}
+                </dd>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <dt className="font-semibold text-slate-700">Business Model</dt>
-                  <dd className="mt-0.5 text-slate-600">{companyProfile.businessModel}</dd>
+                  <dt className="font-semibold text-slate-700">
+                    Business Model
+                  </dt>
+                  <dd className="mt-0.5 text-slate-600">
+                    {companyProfile.businessModel}
+                  </dd>
                 </div>
                 <div>
                   <dt className="font-semibold text-slate-700">Sales Motion</dt>
-                  <dd className="mt-0.5 text-slate-600">{companyProfile.salesMotion}</dd>
+                  <dd className="mt-0.5 text-slate-600">
+                    {companyProfile.salesMotion}
+                  </dd>
                 </div>
               </div>
               <div>
-                <dt className="font-semibold text-slate-700">Detected Offerings / Capabilities</dt>
+                <dt className="font-semibold text-slate-700">
+                  Detected Offerings / Capabilities
+                </dt>
                 <dd className="mt-1.5 flex flex-wrap gap-1.5">
                   {(companyProfile.coreOfferings || []).map((o, i) => (
                     <span
@@ -518,7 +626,9 @@ export function ReportView({
             <div className="flex items-center gap-2.5 border-b border-blue-100 pb-3.5">
               <Target className="h-5 w-5 text-blue-600" />
               <div>
-                <h2 className="text-base font-bold text-slate-900">Auto-Generated Ideal Customer Profile (ICP)</h2>
+                <h2 className="text-base font-bold text-slate-900">
+                  Auto-Generated Ideal Customer Profile (ICP)
+                </h2>
                 <p className="text-xs text-slate-500">
                   Built automatically from {companyProfile.industry} signals
                 </p>
@@ -526,7 +636,9 @@ export function ReportView({
             </div>
             <dl className="mt-4 space-y-3 text-xs">
               <div>
-                <dt className="font-semibold text-slate-700">Target Buyer Industries</dt>
+                <dt className="font-semibold text-slate-700">
+                  Target Buyer Industries
+                </dt>
                 <dd className="mt-1.5 flex flex-wrap gap-1.5">
                   {(icpProfile.targetIndustries || []).map((ind, i) => (
                     <span
@@ -540,16 +652,26 @@ export function ReportView({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <dt className="font-semibold text-slate-700">Ideal Company Size</dt>
-                  <dd className="mt-0.5 text-slate-600">{icpProfile.companySize}</dd>
+                  <dt className="font-semibold text-slate-700">
+                    Ideal Company Size
+                  </dt>
+                  <dd className="mt-0.5 text-slate-600">
+                    {icpProfile.companySize}
+                  </dd>
                 </div>
                 <div>
-                  <dt className="font-semibold text-slate-700">Typical Deal Motion</dt>
-                  <dd className="mt-0.5 text-slate-600">{icpProfile.dealMotion}</dd>
+                  <dt className="font-semibold text-slate-700">
+                    Typical Deal Motion
+                  </dt>
+                  <dd className="mt-0.5 text-slate-600">
+                    {icpProfile.dealMotion}
+                  </dd>
                 </div>
               </div>
               <div>
-                <dt className="font-semibold text-slate-700">Primary Decision Makers</dt>
+                <dt className="font-semibold text-slate-700">
+                  Primary Decision Makers
+                </dt>
                 <dd className="mt-1.5 flex flex-wrap gap-1.5">
                   {(icpProfile.decisionMakers || []).map((dm, i) => (
                     <span
@@ -563,19 +685,27 @@ export function ReportView({
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <dt className="font-semibold text-slate-700">Buying Triggers</dt>
+                  <dt className="font-semibold text-slate-700">
+                    Buying Triggers
+                  </dt>
                   <ul className="mt-1 list-disc space-y-0.5 pl-4 text-slate-600">
-                    {(icpProfile.buyingTriggers || []).slice(0, 3).map((t, i) => (
-                      <li key={i}>{t}</li>
-                    ))}
+                    {(icpProfile.buyingTriggers || [])
+                      .slice(0, 3)
+                      .map((t, i) => (
+                        <li key={i}>{t}</li>
+                      ))}
                   </ul>
                 </div>
                 <div>
-                  <dt className="font-semibold text-slate-700">Pain Points Solved</dt>
+                  <dt className="font-semibold text-slate-700">
+                    Pain Points Solved
+                  </dt>
                   <ul className="mt-1 list-disc space-y-0.5 pl-4 text-slate-600">
-                    {(icpProfile.painPointsSolved || []).slice(0, 3).map((p, i) => (
-                      <li key={i}>{p}</li>
-                    ))}
+                    {(icpProfile.painPointsSolved || [])
+                      .slice(0, 3)
+                      .map((p, i) => (
+                        <li key={i}>{p}</li>
+                      ))}
                   </ul>
                 </div>
               </div>
@@ -604,15 +734,18 @@ export function ReportView({
                     </div>
                     <div>
                       <strong>How Marvoz can help</strong>
-                      <p>{guide.services.find((s) => s.topic === b.topic)?.description || b.help}</p>
+                      <p>
+                        {guide.services.find((s) => s.topic === b.topic)
+                          ?.description || b.help}
+                      </p>
                     </div>
                   </div>
                 </article>
               ))
             ) : (
               <p>
-                No clear priority gaps emerged from the available evidence. Review the buyer journey with your own
-                conversion data.
+                No clear priority gaps emerged from the available evidence.
+                Review the buyer journey with your own conversion data.
               </p>
             )}
           </section>
@@ -628,7 +761,8 @@ export function ReportView({
                     Buying-Committee &amp; Procurement Readiness
                   </h2>
                   <p className="text-xs text-slate-500">
-                    How easily a deal survives internal review across Champion, Finance, and IT / Security.
+                    How easily a deal survives internal review across Champion,
+                    Finance, and IT / Security.
                   </p>
                 </div>
                 <div
@@ -639,18 +773,36 @@ export function ReportView({
                   }`}
                 >
                   <TrendingUp className="h-3.5 w-3.5" />
-                  {buyingCommittee.hiringSignal.active ? "Active Hiring Signal" : "No Hiring Signal Detected"}
+                  {buyingCommittee.hiringSignal.active
+                    ? "Active Hiring Signal"
+                    : "No Hiring Signal Detected"}
                 </div>
               </div>
 
               <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
                 {[
-                  { label: "Champion (Value & Clarity)", icon: UserCheck, data: buyingCommittee.champion },
-                  { label: "CFO / Finance (ROI & Proof)", icon: Wallet, data: buyingCommittee.cfo },
-                  { label: "IT / Security (Trust & Risk)", icon: ShieldCheck, data: buyingCommittee.itSecurity },
+                  {
+                    label: "Champion (Value & Clarity)",
+                    icon: UserCheck,
+                    data: buyingCommittee.champion,
+                  },
+                  {
+                    label: "CFO / Finance (ROI & Proof)",
+                    icon: Wallet,
+                    data: buyingCommittee.cfo,
+                  },
+                  {
+                    label: "IT / Security (Trust & Risk)",
+                    icon: ShieldCheck,
+                    data: buyingCommittee.itSecurity,
+                  },
                 ].map(({ label, icon: Icon, data }) => {
                   const barColor =
-                    data.score >= 75 ? "bg-emerald-500" : data.score >= 50 ? "bg-amber-500" : "bg-red-500";
+                    data.score >= 75
+                      ? "bg-emerald-500"
+                      : data.score >= 50
+                        ? "bg-amber-500"
+                        : "bg-red-500";
                   const badgeColor =
                     data.verdict === "Ready"
                       ? "border-emerald-200 bg-emerald-50 text-emerald-700"
@@ -658,31 +810,48 @@ export function ReportView({
                         ? "border-amber-200 bg-amber-50 text-amber-700"
                         : "border-red-200 bg-red-50 text-red-700";
                   return (
-                    <div key={label} className="rounded-xl border border-slate-200 bg-slate-50/50 p-4">
+                    <div
+                      key={label}
+                      className="rounded-xl border border-slate-200 bg-slate-50/50 p-4"
+                    >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <Icon className="h-4 w-4 text-slate-700" />
-                          <span className="text-xs font-bold text-slate-900">{label}</span>
+                          <span className="text-xs font-bold text-slate-900">
+                            {label}
+                          </span>
                         </div>
-                        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeColor}`}>
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${badgeColor}`}
+                        >
                           {data.verdict}
                         </span>
                       </div>
                       <div className="mt-3 flex items-baseline justify-between">
-                        <span className="text-2xl font-bold text-slate-900">{data.score}</span>
-                        <span className="text-[11px] text-slate-500">/ 100</span>
+                        <span className="text-2xl font-bold text-slate-900">
+                          {data.score}
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          / 100
+                        </span>
                       </div>
                       <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-200">
-                        <div className={`h-full rounded-full ${barColor}`} style={{ width: `${data.score}%` }} />
+                        <div
+                          className={`h-full rounded-full ${barColor}`}
+                          style={{ width: `${data.score}%` }}
+                        />
                       </div>
-                      <p className="mt-2.5 text-[11px] leading-relaxed text-slate-600">{data.signal}</p>
+                      <p className="mt-2.5 text-[11px] leading-relaxed text-slate-600">
+                        {data.signal}
+                      </p>
                     </div>
                   );
                 })}
               </div>
 
               <p className="mt-4 text-xs text-slate-600">
-                <strong>Growth &amp; Hiring Velocity:</strong> {buyingCommittee.hiringSignal.note}
+                <strong>Growth &amp; Hiring Velocity:</strong>{" "}
+                {buyingCommittee.hiringSignal.note}
               </p>
             </section>
           </>
@@ -693,9 +862,12 @@ export function ReportView({
             id="benchmark"
             className="print-break-inside-avoid rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
           >
-            <h2 className="text-lg font-bold text-slate-900">Head-to-Head Competitor Benchmark</h2>
+            <h2 className="text-lg font-bold text-slate-900">
+              Head-to-Head Competitor Benchmark
+            </h2>
             <p className="mt-1 text-xs text-slate-500">
-              All companies are scored using the same criteria. A dash means we could not confirm a capability.
+              All companies are scored using the same criteria. A dash means we
+              could not confirm a capability.
             </p>
             {!!differences.length && (
               <div className="my-4 rounded-xl bg-[#F5F4F0] p-4 text-sm">
@@ -703,11 +875,16 @@ export function ReportView({
                   <p key={line}>{line}</p>
                 ))}
                 <p className="mt-2 font-medium">
-                  Marvoz can compare these buyer journeys and help test which differences matter to your customers.
+                  Marvoz can compare these buyer journeys and help test which
+                  differences matter to your customers.
                 </p>
               </div>
             )}
-            {report.discoveryNote && <p className="mt-2 text-xs text-slate-600">{report.discoveryNote}</p>}
+            {report.discoveryNote && (
+              <p className="mt-2 text-xs text-slate-600">
+                {report.discoveryNote}
+              </p>
+            )}
             {competitors.length > 0 && (
               <div className="mt-4 overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -725,30 +902,43 @@ export function ReportView({
                   <tbody className="divide-y divide-slate-100">
                     <tr className="bg-blue-50/40 font-semibold">
                       <td className="px-4 py-3 text-slate-900">
-                        {target.companyName} <span className="ml-1 text-[10px] text-blue-600">(Client)</span>
+                        {target.companyName}{" "}
+                        <span className="ml-1 text-[10px] text-blue-600">
+                          (Client)
+                        </span>
                       </td>
                       <td className="px-4 py-3">
                         {scoring.overallScore} ({scoring.grade})
                       </td>
-                      <td className="px-4 py-3">{scoring.categories.websiteInfo.score}</td>
                       <td className="px-4 py-3">
-                        {scoring.categories.security.weight ? scoring.categories.security.score : "—"}
+                        {scoring.categories.websiteInfo.score}
                       </td>
-                      <td className="px-4 py-3">{scoring.categories.digitalFootprint.score}</td>
+                      <td className="px-4 py-3">
+                        {scoring.categories.security.weight
+                          ? scoring.categories.security.score
+                          : "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        {scoring.categories.digitalFootprint.score}
+                      </td>
                       <td className="px-4 py-3">
                         {scoring.categories.socialFootprint.weight
                           ? scoring.categories.socialFootprint.score
                           : "—"}
                       </td>
                       <td className="px-4 py-3">
-                        {scoring.categories.digitalAge.weight ? scoring.categories.digitalAge.score : "—"}
+                        {scoring.categories.digitalAge.weight
+                          ? scoring.categories.digitalAge.score
+                          : "—"}
                       </td>
                     </tr>
                     {competitors.map((comp) => (
                       <tr key={comp.domain}>
                         <td className="px-4 py-3 font-medium text-slate-800">
                           {comp.companyName}
-                          <div className="text-[11px] font-normal text-slate-500">{comp.domain}</div>
+                          <div className="text-[11px] font-normal text-slate-500">
+                            {comp.domain}
+                          </div>
                           {comp.discoverySource && (
                             <a
                               className="text-[11px] text-[#143D32] underline"
@@ -769,16 +959,26 @@ export function ReportView({
                             <td className="px-4 py-3 font-semibold">
                               {comp.overallScore} ({comp.grade})
                             </td>
-                            <td className="px-4 py-3">{comp.categoryScores.websiteInfo}</td>
                             <td className="px-4 py-3">
-                              {comp.emailUnverified ? "—" : comp.categoryScores.security}
-                            </td>
-                            <td className="px-4 py-3">{comp.categoryScores.digitalFootprint}</td>
-                            <td className="px-4 py-3">
-                              {comp.socialUnverified ? "—" : comp.categoryScores.socialFootprint}
+                              {comp.categoryScores.websiteInfo}
                             </td>
                             <td className="px-4 py-3">
-                              {comp.ageUnverified ? "—" : comp.categoryScores.digitalAge}
+                              {comp.emailUnverified
+                                ? "—"
+                                : comp.categoryScores.security}
+                            </td>
+                            <td className="px-4 py-3">
+                              {comp.categoryScores.digitalFootprint}
+                            </td>
+                            <td className="px-4 py-3">
+                              {comp.socialUnverified
+                                ? "—"
+                                : comp.categoryScores.socialFootprint}
+                            </td>
+                            <td className="px-4 py-3">
+                              {comp.ageUnverified
+                                ? "—"
+                                : comp.categoryScores.digitalAge}
                             </td>
                           </>
                         )}
@@ -807,15 +1007,32 @@ export function ReportView({
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {[
-                          { name: target.companyName, isClient: true, caps: clientCapabilities },
+                          {
+                            name: target.companyName,
+                            isClient: true,
+                            caps: clientCapabilities,
+                          },
                           ...competitors
                             .filter((c) => !c.error && c.capabilities)
-                            .map((c) => ({ name: c.companyName, isClient: false, caps: c.capabilities! })),
+                            .map((c) => ({
+                              name: c.companyName,
+                              isClient: false,
+                              caps: c.capabilities!,
+                            })),
                         ].map((row) => (
-                          <tr key={row.name} className={row.isClient ? "bg-blue-50/40 font-semibold" : ""}>
+                          <tr
+                            key={row.name}
+                            className={
+                              row.isClient ? "bg-blue-50/40 font-semibold" : ""
+                            }
+                          >
                             <td className="px-3 py-2.5 text-slate-900">
                               {row.name}
-                              {row.isClient && <span className="ml-1 text-[10px] text-blue-600">(Client)</span>}
+                              {row.isClient && (
+                                <span className="ml-1 text-[10px] text-blue-600">
+                                  (Client)
+                                </span>
+                              )}
                             </td>
                             {[
                               row.caps.selfServeBooking,
@@ -863,9 +1080,16 @@ export function ReportView({
                 <p>
                   {info.reachable
                     ? [
-                        "CTA intent · " + (info.funnel.ctaIntentTier || "Unconfirmed"),
-                        "Instant booking · " + (info.funnel.bookingTools.length ? "Observed" : "Unconfirmed"),
-                        "Buyer proof · " + (clientCapabilities.buyerProof ? "Visible" : "Unconfirmed"),
+                        "CTA intent · " +
+                          (info.funnel.ctaIntentTier || "Unconfirmed"),
+                        "Instant booking · " +
+                          (info.funnel.bookingTools.length
+                            ? "Observed"
+                            : "Unconfirmed"),
+                        "Buyer proof · " +
+                          (clientCapabilities.buyerProof
+                            ? "Visible"
+                            : "Unconfirmed"),
                       ].join(". ")
                     : "The buyer journey could not be verified."}
                 </p>
@@ -876,8 +1100,10 @@ export function ReportView({
                   {analyzers.security.emailDeliverability.dnsUnknown?.length
                     ? "Email checks were incomplete."
                     : scoring.categories.security.summary}{" "}
-                  {guide?.automation ? "Marketing or CRM scripts were visible." : ""} Campaign activity and inbox
-                  placement remain unverified.
+                  {guide?.automation
+                    ? "Marketing or CRM scripts were visible."
+                    : ""}{" "}
+                  Campaign activity and inbox placement remain unverified.
                 </p>
               </div>
               <div className="sheet">
@@ -885,7 +1111,9 @@ export function ReportView({
                 <p>
                   {analyzers.socialFootprint.reviewDirectories?.length
                     ? "Directory listings surfaced on " +
-                      analyzers.socialFootprint.reviewDirectories.map((d) => d.platform).join(", ") +
+                      analyzers.socialFootprint.reviewDirectories
+                        .map((d) => d.platform)
+                        .join(", ") +
                       ". Check that reviews refer to your business."
                     : "The scan could not establish independent review coverage."}
                 </p>
@@ -914,7 +1142,10 @@ export function ReportView({
                   <h3>{s.name}</h3>
                   <p>{s.description}</p>
                   {!shared && (
-                    <a className="mt-3 inline-block no-print" href="#meeting-gate">
+                    <a
+                      className="mt-3 inline-block no-print"
+                      href="#meeting-gate"
+                    >
                       {s.cta || "Discuss this service"} →
                     </a>
                   )}
@@ -930,10 +1161,12 @@ export function ReportView({
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                   <KeyRound className="h-3 w-3" /> Admin Only — Unredacted Fixes
                 </span>
-                <h2 className="mt-2 text-xl font-bold text-slate-900">30 / 60 / 90-Day Remediation Playbook</h2>
+                <h2 className="mt-2 text-xl font-bold text-slate-900">
+                  30 / 60 / 90-Day Remediation Playbook
+                </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Visible only to Admin sessions. Non-admin clients see the animated meeting gate and never receive
-                  these fixes.
+                  Visible only to Admin sessions. Non-admin clients see the
+                  animated meeting gate and never receive these fixes.
                 </p>
               </div>
               {report.inviteCode && (
@@ -978,8 +1211,9 @@ export function ReportView({
               </>
             ) : (
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
-                This report was generated before the Admin Playbook update. Click <strong>Re-Scan</strong> above to
-                populate full unredacted fixes and snippets.
+                This report was generated before the Admin Playbook update.
+                Click <strong>Re-Scan</strong> above to populate full unredacted
+                fixes and snippets.
               </div>
             )}
           </section>
@@ -995,7 +1229,7 @@ export function ReportView({
         <footer className="border-t border-slate-200 pt-6 text-center text-xs text-slate-500">
           <div>{BRAND.REPORT_FOOTER}</div>
           <div className="mt-1">
-            {BRAND.COMPANY_NAME} · {BRAND.SUPPORT_EMAIL}
+            {BRAND.COMPANY_NAME} · {BRAND.DOMAIN}
           </div>
         </footer>
       </main>

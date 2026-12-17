@@ -5,7 +5,8 @@ import { createHash } from "node:crypto";
 import type { FullReport, InviteCode, LeadSubmission } from "./types";
 
 let connection: DatabaseSync | undefined;
-export const digest = (text: string) => createHash("sha256").update(text).digest("hex");
+export const digest = (text: string) =>
+  createHash("sha256").update(text).digest("hex");
 
 export function db() {
   if (connection) return connection;
@@ -42,6 +43,24 @@ export function db() {
       CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY, owner TEXT, input TEXT, progress TEXT, state TEXT, updated INTEGER, lease TEXT);
       CREATE INDEX IF NOT EXISTS by_job_owner ON jobs(owner, updated DESC);
       CREATE TABLE IF NOT EXISTS captures(report TEXT REFERENCES reports(id) ON DELETE CASCADE, device TEXT, bytes BLOB, PRIMARY KEY(report,device));
+      CREATE TABLE IF NOT EXISTS onboarding_links(
+        id TEXT PRIMARY KEY,
+        token TEXT UNIQUE NOT NULL,
+        client_id TEXT NOT NULL,
+        client_name TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        submitted_at TEXT,
+        revoked INTEGER NOT NULL DEFAULT 0,
+        body TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS onboarding_by_client ON onboarding_links(client_id, updated_at DESC);
+      CREATE TABLE IF NOT EXISTS manager_codes(
+        id TEXT PRIMARY KEY,
+        code_hash TEXT UNIQUE NOT NULL,
+        body TEXT NOT NULL
+      );
     `);
     sql.exec("BEGIN IMMEDIATE");
     if (!sql.prepare("SELECT 1 FROM settings WHERE name='imported'").get()) {
@@ -50,30 +69,44 @@ export function db() {
         const file = path.join(directory, name + ".json");
         if (!fs.existsSync(file)) return undefined;
         const value = JSON.parse(fs.readFileSync(file, "utf8"));
-        if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("Invalid " + name + " store");
+        if (!value || typeof value !== "object" || Array.isArray(value))
+          throw Error("Invalid " + name + " store");
         return value;
       };
       const rows = <T>(name: string): T[] => {
         const store = read(name);
         if (!store) return [];
-        if (!Array.isArray(store[name])) throw Error("Invalid " + name + " records");
+        if (!Array.isArray(store[name]))
+          throw Error("Invalid " + name + " records");
         return store[name].slice().reverse();
       };
       for (const i of rows<InviteCode>("invites"))
-        sql.prepare("INSERT INTO invites VALUES(?,?,?)").run(i.id, i.code, JSON.stringify(i));
+        sql
+          .prepare("INSERT INTO invites VALUES(?,?,?)")
+          .run(i.id, i.code, JSON.stringify(i));
       for (const l of rows<LeadSubmission>("leads"))
-        sql.prepare("INSERT INTO leads VALUES(?,?,?)").run(l.id, l.createdAt, JSON.stringify(l));
+        sql
+          .prepare("INSERT INTO leads VALUES(?,?,?)")
+          .run(l.id, l.createdAt, JSON.stringify(l));
       for (const r of rows<FullReport>("reports")) {
         // Older sessions had no persistent client identity. Never pool historical private reports.
         sql
           .prepare("INSERT INTO reports VALUES(?,?,?,?,?)")
-          .run(r.id, r.ownerSessionId || null, r.target.rootDomain.toLowerCase(), r.createdAt, JSON.stringify(r));
+          .run(
+            r.id,
+            r.ownerSessionId || null,
+            r.target.rootDomain.toLowerCase(),
+            r.createdAt,
+            JSON.stringify(r),
+          );
       }
       const config = read("ai-config");
       if (config) {
         delete config.lastError;
         delete config.apiKey;
-        sql.prepare("INSERT INTO settings VALUES('config',?)").run(JSON.stringify(config));
+        sql
+          .prepare("INSERT INTO settings VALUES('config',?)")
+          .run(JSON.stringify(config));
       }
       sql.exec("INSERT INTO settings VALUES('imported','true')");
     }
@@ -108,7 +141,9 @@ export function setting<T>(name: string): T | undefined {
 }
 
 export function saveSetting(name: string, value: unknown) {
-  db().prepare("INSERT OR REPLACE INTO settings VALUES(?,?)").run(name, JSON.stringify(value));
+  db()
+    .prepare("INSERT OR REPLACE INTO settings VALUES(?,?)")
+    .run(name, JSON.stringify(value));
 }
 
 export function closeDb() {

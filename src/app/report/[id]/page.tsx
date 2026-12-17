@@ -2,7 +2,11 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ReportView } from "@/components/ReportView";
 import { getClientSession } from "@/lib/auth";
-import { canSessionAccessReport, getReport, stripReportForClient } from "@/lib/storage";
+import {
+  canSessionAccessReport,
+  getReport,
+  stripReportForClient,
+} from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +29,8 @@ export default async function ReportPage({
       <main className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center px-6 text-center">
         <h1 className="text-2xl font-bold text-[#181C1B]">Report Not Found</h1>
         <p className="mt-2 text-sm text-[#555E5B]">
-          This report does not exist or belongs to another private client session.
+          This report does not exist or belongs to another private client
+          session.
         </p>
         <Link
           href="/"
@@ -37,7 +42,18 @@ export default async function ReportPage({
     );
   }
 
-  const preview = session.isAdmin && (await searchParams).client === "1";
-  const admin = session.isAdmin && !preview;
-  return <ReportView report={admin ? report : stripReportForClient(report)} isAdmin={admin} preview={preview} />;
+  const isStaff = session.isAdmin || Boolean(session.isManager);
+  const preview = isStaff && (await searchParams).client === "1";
+  const admin = isStaff && !preview;
+  const dashboardHref = session.isAdmin ? "/admin" : "/manager";
+  const dashboardLabel = session.isAdmin ? "Admin" : "Manager";
+  return (
+    <ReportView
+      report={admin ? report : stripReportForClient(report)}
+      isAdmin={admin}
+      preview={preview}
+      dashboardHref={dashboardHref}
+      dashboardLabel={dashboardLabel}
+    />
+  );
 }

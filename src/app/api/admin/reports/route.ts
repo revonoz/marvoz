@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
-import { isAdminAuthenticated } from "@/lib/auth";
+import { isStaffAuthenticated } from "@/lib/auth";
 import { clearAllReports, deleteReport } from "@/lib/storage";
 
 export async function DELETE(request: Request) {
-  if (!(await isAdminAuthenticated(request))) {
-    return NextResponse.json({ error: "Admin access required." }, { status: 401 });
+  if (!(await isStaffAuthenticated(request))) {
+    return NextResponse.json(
+      { error: "Admin access required." },
+      { status: 401 },
+    );
   }
 
   try {
@@ -13,7 +16,10 @@ export async function DELETE(request: Request) {
     let id = url.searchParams.get("id")?.trim() || "";
 
     if (!all && !id) {
-      const body = (await request.json().catch(() => ({}))) as { all?: boolean; id?: string };
+      const body = (await request.json().catch(() => ({}))) as {
+        all?: boolean;
+        id?: string;
+      };
       all = body.all === true;
       id = (body.id || "").trim();
     }
@@ -26,13 +32,22 @@ export async function DELETE(request: Request) {
     if (id) {
       const deleted = await deleteReport(id);
       if (!deleted) {
-        return NextResponse.json({ error: "Report not found." }, { status: 404 });
+        return NextResponse.json(
+          { error: "Report not found." },
+          { status: 404 },
+        );
       }
       return NextResponse.json({ ok: true, deletedId: id });
     }
 
-    return NextResponse.json({ error: "Specify ?id=<reportId> or ?all=true." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Specify ?id=<reportId> or ?all=true." },
+      { status: 400 },
+    );
   } catch {
-    return NextResponse.json({ error: "Failed to delete report(s)." }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to delete report(s)." },
+      { status: 500 },
+    );
   }
 }
