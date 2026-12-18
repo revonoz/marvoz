@@ -255,13 +255,8 @@ export function ReportView({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <MarvozMark className="h-8 w-8" />
-              <div>
-                <div className="text-lg font-bold text-[#181C1B]">
-                  {BRAND.COMPANY_NAME}
-                </div>
-                <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#6E9B87]">
-                  {BRAND.TAGLINE}
-                </div>
+              <div className="text-lg font-bold text-[#181C1B]">
+                {BRAND.COMPANY_NAME}
               </div>
             </div>
             <div className="text-right text-xs text-[#555E5B]">

@@ -21,7 +21,6 @@ import {
 } from "lucide-react";
 import { MarvozDivider, MarvozMark } from "@/components/MarvozLogo";
 import { DeltaBadge, getGradeBadgeClass } from "@/components/ScoreRing";
-import { BRAND } from "@/lib/brand";
 import type { ProgressEvent, ProgressStepId, ReportSummary } from "@/lib/types";
 
 const STEP_LABELS: Record<
@@ -251,10 +250,6 @@ export default function HomePage() {
             <span className="font-bold tracking-tight text-[#143D32]">
               Marvoz.ai
             </span>
-            <div className="h-5 w-px bg-[#DCD9CF]" aria-hidden="true" />
-            <div className="hidden sm:block font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-[#6E9B87]">
-              {BRAND.TAGLINE}
-            </div>
           </div>
 
           <div className="flex items-center gap-2.5">
