@@ -9,5 +9,8 @@ export default async function ManagerIndexPage({
   if (params.report) {
     redirect("/manager/prospects?report=" + encodeURIComponent(params.report));
   }
-  redirect("/manager/campaigns");
+  if (params.campaigns !== undefined) {
+    redirect("/manager/campaigns");
+  }
+  redirect("/manager/overview");
 }

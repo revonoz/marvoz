@@ -54,6 +54,7 @@ export async function testGrowthApp({
   };
 
   const SHARED_STAFF_PAGES = [
+    "overview",
     "prospects",
     "enquiries",
     "reports",
@@ -228,11 +229,45 @@ export async function testGrowthApp({
         401,
       );
     }
+    assert.equal((await request("/api/admin/overview", nonStaff)).status, 401);
   }
+
+  const adminOverviewRes = await request("/api/admin/overview", admin);
+  assert.equal(adminOverviewRes.status, 200);
+  const adminOverview = (await adminOverviewRes.json()) as {
+    role: string;
+    hasLabAccess: boolean;
+    clients: Array<{ id: string }>;
+    agency: { monthlyRetainerInr: number | null } | null;
+  };
+  assert.equal(adminOverview.role, "admin");
+  assert.equal(adminOverview.hasLabAccess, true);
+  assert.ok(adminOverview.agency !== null);
+  assert.equal(typeof adminOverview.agency?.monthlyRetainerInr, "number");
+  assert.equal(
+    adminOverview.clients.some((c) => c.id === labId),
+    false,
+    "Overview clients list must keep Growth Lab separate from external clients",
+  );
 
   await assertHelpGuides(admin, "admin", true);
 
   for (const unassignedMgr of [mgrACookie, mgrBCookie]) {
+    const mgrOverviewRes = await request("/api/admin/overview", unassignedMgr);
+    assert.equal(mgrOverviewRes.status, 200);
+    const mgrOverview = (await mgrOverviewRes.json()) as {
+      role: string;
+      hasLabAccess: boolean;
+      clients: Array<{ id: string }>;
+      agency: unknown;
+    };
+    assert.equal(mgrOverview.role, "manager");
+    assert.equal(mgrOverview.hasLabAccess, false);
+    assert.equal(mgrOverview.agency, null);
+    assert.equal(
+      mgrOverview.clients.some((c) => c.id === labId),
+      false,
+    );
     const upgradeHelpRes = await request(
       "/api/admin/help?role=admin",
       unassignedMgr,
@@ -250,7 +285,10 @@ export async function testGrowthApp({
       clients: Array<{ id: string }>;
     };
     assert.equal(mgrGet.growthLabId, null);
-    assert.equal(mgrGet.clients.some((c) => c.id === labId), false);
+    assert.equal(
+      mgrGet.clients.some((c) => c.id === labId),
+      false,
+    );
     assert.equal(
       (
         await request(
@@ -374,7 +412,8 @@ export async function testGrowthApp({
   const baseAsOf = baseFounder.asOf;
   const baseMrr = baseFounder.finance.mrrInr;
   const basePayingClients = baseFounder.finance.payingClientCount;
-  const baseNewClients = metricActual(baseFounder.goals.metrics, "newPayingClients") ?? 0;
+  const baseNewClients =
+    metricActual(baseFounder.goals.metrics, "newPayingClients") ?? 0;
   const baseNewMrr =
     metricActual(baseFounder.goals.metrics, "newMonthlyRecurringInr") ?? 0;
   assert.equal(baseFounder.finance.unitEconomics.lifetimeSource, "assumed");
@@ -391,7 +430,10 @@ export async function testGrowthApp({
   };
   assert.equal(simPlan.baseline.mrrInr, baseMrr);
   assert.ok(simPlan.projected.incrementalMrrInr > 0);
-  assert.equal(simPlan.projected.mrrInr, baseMrr + simPlan.projected.incrementalMrrInr);
+  assert.equal(
+    simPlan.projected.mrrInr,
+    baseMrr + simPlan.projected.incrementalMrrInr,
+  );
 
   // 5. Assign mgrA explicitly -> can access Acquisition/Audits & qualify offline prospect; Founder & Pricing stay blocked
   const assignRes = await gtmPost(admin, labId, "delivery", "set_service", {
@@ -461,6 +503,30 @@ export async function testGrowthApp({
   await assertHelpGuides(mgrBCookie, "manager", false);
   await assertHelpGuides(`${admin}; ${mgrBCookie}`, "manager", false);
 
+  // Overview API respects Lab assignment while keeping retainer MRR admin-only
+  const mgrAOverviewRes = await request("/api/admin/overview", mgrACookie);
+  assert.equal(mgrAOverviewRes.status, 200);
+  const mgrAOverview = (await mgrAOverviewRes.json()) as {
+    role: string;
+    hasLabAccess: boolean;
+    agency: { monthlyRetainerInr: number | null } | null;
+  };
+  assert.equal(mgrAOverview.role, "manager");
+  assert.equal(mgrAOverview.hasLabAccess, true);
+  assert.ok(mgrAOverview.agency !== null);
+  assert.equal(mgrAOverview.agency?.monthlyRetainerInr, null);
+
+  const mgrBOverviewRes = await request("/api/admin/overview", mgrBCookie);
+  assert.equal(mgrBOverviewRes.status, 200);
+  const mgrBOverview = (await mgrBOverviewRes.json()) as {
+    role: string;
+    hasLabAccess: boolean;
+    agency: unknown;
+  };
+  assert.equal(mgrBOverview.role, "manager");
+  assert.equal(mgrBOverview.hasLabAccess, false);
+  assert.equal(mgrBOverview.agency, null);
+
   // Manager ingests offline audit report (example.com) and qualifies prospect
   const ingestRes = await gtmPost(mgrACookie, labId, "acquisition", "ingest", {
     sources: ["audit_report"],
@@ -504,7 +570,8 @@ export async function testGrowthApp({
     {
       id: acqItem.id,
       status: "qualified",
-      decisionRationale: "Offline digital audit confirms funnel gaps and ₹1.8L/mo budget.",
+      decisionRationale:
+        "Offline digital audit confirms funnel gaps and ₹1.8L/mo budget.",
       nextStep: "Prepare growth audit and schedule walkthrough",
       followUpDate: baseAsOf,
       createFollowUpTask: true,
@@ -535,7 +602,10 @@ export async function testGrowthApp({
     clients: Array<{ id: string }>;
   };
   assert.equal(mgrARevokedGet.growthLabId, null);
-  assert.equal(mgrARevokedGet.clients.some((c) => c.id === labId), false);
+  assert.equal(
+    mgrARevokedGet.clients.some((c) => c.id === labId),
+    false,
+  );
   assert.equal(
     (
       await request(
@@ -601,7 +671,10 @@ export async function testGrowthApp({
     };
   };
   assert.equal(generatedAudit.status, "draft");
-  assert.equal(generatedAudit.data.financialScenario.results.isVerifiedLoss, false);
+  assert.equal(
+    generatedAudit.data.financialScenario.results.isVerifiedLoss,
+    false,
+  );
   assert.match(generatedAudit.data.text, /Illustrative planning estimate/i);
   assert.doesNotMatch(
     generatedAudit.data.text,
@@ -745,7 +818,8 @@ export async function testGrowthApp({
     regenerateText: true,
   });
   assert.equal(unviableSaveRes.status, 200);
-  const draftProposalId = (await unviableSaveRes.json()).result.proposal.id as string;
+  const draftProposalId = (await unviableSaveRes.json()).result.proposal
+    .id as string;
 
   // Unviable approval without override reason is rejected
   assert.equal(
@@ -812,9 +886,15 @@ export async function testGrowthApp({
   assert.equal(approvedPricing.status, "approved");
 
   // Unaccepted approved pricing is pipeline only — MUST NOT count as actual MRR or paying client
-  const preAcceptFounderRes = await gtmPost(admin, labId, "founder", "summary", {
-    month: baseMonth,
-  });
+  const preAcceptFounderRes = await gtmPost(
+    admin,
+    labId,
+    "founder",
+    "summary",
+    {
+      month: baseMonth,
+    },
+  );
   assert.equal(preAcceptFounderRes.status, 200);
   const preAcceptFounder = (await preAcceptFounderRes.json()).result as {
     finance: {
@@ -824,7 +904,9 @@ export async function testGrowthApp({
     goals: { metrics: Array<{ key: string; actual: number | null }> };
   };
   assert.ok(preAcceptFounder.finance.newPipeline.openPricingCount >= 1);
-  assert.ok(preAcceptFounder.finance.newPipeline.openPricingMonthlyInr >= 180_000);
+  assert.ok(
+    preAcceptFounder.finance.newPipeline.openPricingMonthlyInr >= 180_000,
+  );
   assert.equal(preAcceptFounder.finance.mrrInr, baseMrr);
   assert.equal(
     metricActual(preAcceptFounder.goals.metrics, "newPayingClients"),
@@ -850,7 +932,8 @@ export async function testGrowthApp({
     id: approvedPricing.id,
     expectedVersion: approvedPricing.version,
     acceptedByClient: "Asha Rao",
-    acceptanceNote: "Signed 6-month Managed GTM commitment — secret-pricing-accept-marker",
+    acceptanceNote:
+      "Signed 6-month Managed GTM commitment — secret-pricing-accept-marker",
     startDate: baseAsOf,
     assignedManagerIds: [mgrAId],
     createOnboarding: true,
@@ -917,9 +1000,13 @@ export async function testGrowthApp({
     finance: { mrrInr: number; payingClientCount: number };
   };
   assert.equal(postFounder.goals.isMonthOverride, true);
-  assert.ok((metricActual(postFounder.goals.metrics, "qualifiedProspects") ?? 0) >= 1);
+  assert.ok(
+    (metricActual(postFounder.goals.metrics, "qualifiedProspects") ?? 0) >= 1,
+  );
   assert.ok((metricActual(postFounder.goals.metrics, "audits") ?? 0) >= 1);
-  assert.ok((metricActual(postFounder.goals.metrics, "heldMeetings") ?? 0) >= 1);
+  assert.ok(
+    (metricActual(postFounder.goals.metrics, "heldMeetings") ?? 0) >= 1,
+  );
   assert.ok((metricActual(postFounder.goals.metrics, "proposals") ?? 0) >= 1);
   assert.equal(
     metricActual(postFounder.goals.metrics, "newPayingClients"),

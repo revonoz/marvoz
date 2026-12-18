@@ -9,5 +9,8 @@ export default async function AdminIndexPage({
   if (params.report) {
     redirect("/admin/prospects?report=" + encodeURIComponent(params.report));
   }
-  redirect("/admin/campaigns");
+  if (params.campaigns !== undefined) {
+    redirect("/admin/campaigns");
+  }
+  redirect("/admin/overview");
 }

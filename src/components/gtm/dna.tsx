@@ -193,10 +193,11 @@ export default function DnaPanel({
   const loadedClientRef = useRef<string>("");
 
   const [state, setState] = useState<DnaSummaryPayload | null>(null);
-  const [form, setForm] = useState<DnaFormState>(() => emptyDnaForm(clientName));
-  const [commercialForm, setCommercialForm] = useState<CommercialFormState>(
-    emptyCommercialForm,
+  const [form, setForm] = useState<DnaFormState>(() =>
+    emptyDnaForm(clientName),
   );
+  const [commercialForm, setCommercialForm] =
+    useState<CommercialFormState>(emptyCommercialForm);
   const [overwritePrefill, setOverwritePrefill] = useState(false);
   const [approvalNote, setApprovalNote] = useState("");
   const [shareTitle, setShareTitle] = useState("");
@@ -456,7 +457,7 @@ export default function DnaPanel({
                     secondaryPlaybookIds: form.secondaryPlaybookIds,
                     overwrite: overwritePrefill,
                   },
-                  "Prefilled Business DNA draft from playbook, intake, and campaign brief.",
+                  "Prefilled Client Strategy draft from playbook, intake, and campaign brief.",
                 )
               }
             >
@@ -475,11 +476,11 @@ export default function DnaPanel({
                       note: approvalNote,
                       syncCampaign: false,
                     },
-                    "Business DNA approved and activated in AI context.",
+                    "Client Strategy approved and active across your tools.",
                   )
                 }
               >
-                Approve DNA
+                Approve Strategy
               </button>
             )}
             {dnaItem && isApproved && (
@@ -492,11 +493,11 @@ export default function DnaPanel({
                     void invokeAction(
                       "sync_campaign",
                       { id: dnaItem.id },
-                      "Synced approved non-financial strategy to campaign brief.",
+                      "Synced approved strategy to campaign brief.",
                     )
                   }
                 >
-                  Sync to Campaign Strategy
+                  Sync to Campaign Brief
                 </button>
                 <button
                   type="button"
@@ -505,7 +506,7 @@ export default function DnaPanel({
                     void invokeAction(
                       "revoke_approval",
                       { id: dnaItem.id, reason: "Returned to draft for edits" },
-                      "Moved Business DNA back to draft (removed from AI context).",
+                      "Moved Client Strategy back to draft.",
                     )
                   }
                 >
@@ -561,11 +562,10 @@ export default function DnaPanel({
           style={{ justifyContent: "space-between", alignItems: "center" }}
         >
           <div>
-            <h3>Composable Industry Playbook &amp; Core Strategy</h3>
+            <h3>Industry Playbook &amp; Core Strategy</h3>
             <p className="muted">
-              Select 1 primary vertical from 12 industry playbooks and
-              optionally blend up to 2 secondary verticals. Edit any field
-              freely.
+              Choose a primary industry playbook (and optional secondary blend)
+              to pre-populate ideal customers, buying triggers, and objections.
             </p>
           </div>
           {activeComposed && (
@@ -596,7 +596,7 @@ export default function DnaPanel({
               onChange={(e) =>
                 setForm((prev) => ({ ...prev, title: e.target.value }))
               }
-              placeholder={`${clientName} Business DNA`}
+              placeholder={`${clientName} Client Strategy`}
             />
           </label>
 
@@ -915,10 +915,7 @@ export default function DnaPanel({
             </div>
 
             <div style={{ display: "grid", gap: ".55rem" }}>
-              <div
-                className="row"
-                style={{ justifyContent: "space-between" }}
-              >
+              <div className="row" style={{ justifyContent: "space-between" }}>
                 <strong>Common Objections &amp; Grounded Responses</strong>
                 <button
                   type="button"
@@ -1188,7 +1185,7 @@ export default function DnaPanel({
               disabled={busy}
               onClick={handleSaveDna}
             >
-              Save Business DNA Draft
+              Save Client Strategy Draft
             </button>
           </div>
         </div>
@@ -1200,7 +1197,7 @@ export default function DnaPanel({
           <div>
             <h3>Client Review &amp; Portal Publishing</h3>
             <p className="muted">
-              Share only staff-approved, non-financial Business DNA to the
+              Share only staff-approved, non-financial Client Strategy to the
               invite-only Client Portal as an approval request or published
               strategy report. Private commercial data is never included.
             </p>
@@ -1263,7 +1260,7 @@ export default function DnaPanel({
 
         {!isApproved ? (
           <div className="gtm-notice">
-            Approve Business DNA above to unlock Client Approval requests and
+            Approve Client Strategy above to unlock Client Approval requests and
             Portal Strategy Report publishing.
           </div>
         ) : (
@@ -1274,7 +1271,7 @@ export default function DnaPanel({
                 <input
                   value={shareTitle}
                   onChange={(e) => setShareTitle(e.target.value)}
-                  placeholder={`${clientName} — GTM Strategy & Business DNA`}
+                  placeholder={`${clientName} — GTM Strategy`}
                 />
               </label>
               <label>
@@ -1348,9 +1345,7 @@ export default function DnaPanel({
               client materials, buyer rooms, and AI prompts.
             </p>
           </div>
-          <span className="gtm-badge subtle">
-            Admin only · Private
-          </span>
+          <span className="gtm-badge subtle">Admin only · Private</span>
         </div>
 
         {role !== "admin" ? (
@@ -1551,8 +1546,8 @@ export default function DnaPanel({
             </pre>
           ) : (
             <p className="muted">
-              No approved AI context yet. Save and approve this Business DNA to
-              include the non-financial strategy in AI prompts across the
+              No approved AI context yet. Save and approve this Client Strategy
+              to include the non-financial strategy in AI prompts across the
               workspace.
             </p>
           )}

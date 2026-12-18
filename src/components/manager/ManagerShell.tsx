@@ -144,7 +144,10 @@ export function ManagerShell({ children }: { children: React.ReactNode }) {
       <div className="min-h-screen bg-[#F5F4F0] text-[#181C1B]">
         <header className="no-print apple-chrome sticky top-0 z-30">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-6">
-            <Link href="/manager/campaigns" className="flex min-w-0 items-center gap-3">
+            <Link
+              href="/manager/overview"
+              className="flex min-w-0 items-center gap-3"
+            >
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#181C1B]/10 bg-white/90 shadow-xs">
                 <MarvozMark className="h-7 w-7" />
               </div>

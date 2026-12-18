@@ -147,7 +147,10 @@ function splitLines(text: string): string[] {
     .filter(Boolean);
 }
 
-function emptyBuilder(defaultTargetId: string, defaultBookingUrl: string): BuilderState {
+function emptyBuilder(
+  defaultTargetId: string,
+  defaultBookingUrl: string,
+): BuilderState {
   return {
     id: "",
     targetId: defaultTargetId,
@@ -213,7 +216,12 @@ function roomToBuilder(room: Item): BuilderState {
     ? proof.testimonials
         .map((t) => {
           const o = asRec(t);
-          return [asStr(o.quote), asStr(o.author), asStr(o.role), asStr(o.company)]
+          return [
+            asStr(o.quote),
+            asStr(o.author),
+            asStr(o.role),
+            asStr(o.company),
+          ]
             .filter((x, idx) => idx === 0 || x)
             .join(" | ");
         })
@@ -258,7 +266,8 @@ function roomToBuilder(room: Item): BuilderState {
         .join("\n")
     : "";
 
-  const cur = roi.currency === "USD" || roi.currency === "EUR" ? roi.currency : "INR";
+  const cur =
+    roi.currency === "USD" || roi.currency === "EUR" ? roi.currency : "INR";
 
   return {
     id: room.id,
@@ -286,7 +295,10 @@ function roomToBuilder(room: Item): BuilderState {
     roiCurrency: cur,
     avgDealValue: asNum(roi.avgDealValue, 500000),
     currentMonthlyQualifiedLeads: asNum(roi.currentMonthlyQualifiedLeads, 2),
-    projectedMonthlyQualifiedLeads: asNum(roi.projectedMonthlyQualifiedLeads, 6),
+    projectedMonthlyQualifiedLeads: asNum(
+      roi.projectedMonthlyQualifiedLeads,
+      6,
+    ),
     closeRatePercent: asNum(roi.closeRatePercent, 20),
     monthlyProgramInvestment: asNum(roi.monthlyProgramInvestment, 0),
     delayMonths: asNum(roi.delayMonths, 3),
@@ -333,9 +345,10 @@ export default function RoomsPanel({
   const [tab, setTab] = useState<TabId>("rooms");
   const [summaryData, setSummaryData] = useState<SummaryPayload | null>(null);
   const [loadingSummary, setLoadingSummary] = useState(false);
-  const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(
-    null,
-  );
+  const [notice, setNotice] = useState<{
+    kind: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   const defaultTargetId = campaign.targets[0]?.id ?? "";
   const defaultBookingUrl = summaryData?.defaultBookingUrl ?? "";
@@ -379,7 +392,8 @@ export default function RoomsPanel({
     } catch (err) {
       setNotice({
         kind: "err",
-        text: err instanceof Error ? err.message : "Could not load buyer rooms.",
+        text:
+          err instanceof Error ? err.message : "Could not load buyer rooms.",
       });
     } finally {
       setLoadingSummary(false);
@@ -410,7 +424,9 @@ export default function RoomsPanel({
   const activeRoomEntry = useMemo(() => {
     if (!roomsList.length) return null;
     return (
-      roomsList.find((r) => r.room.id === selectedRoomId) ?? roomsList[0] ?? null
+      roomsList.find((r) => r.room.id === selectedRoomId) ??
+      roomsList[0] ??
+      null
     );
   }, [roomsList, selectedRoomId]);
 
@@ -432,7 +448,9 @@ export default function RoomsPanel({
   );
   const targetProposals = useMemo(
     () =>
-      (eligible?.proposals ?? []).filter((p) => p.targetId === builder.targetId),
+      (eligible?.proposals ?? []).filter(
+        (p) => p.targetId === builder.targetId,
+      ),
     [eligible, builder.targetId],
   );
   const targetMutualPlans = useMemo(
@@ -503,9 +521,14 @@ export default function RoomsPanel({
           : "",
         roiEnabled: roi.enabled !== false,
         roiCurrency:
-          roi.currency === "USD" || roi.currency === "EUR" ? roi.currency : "INR",
+          roi.currency === "USD" || roi.currency === "EUR"
+            ? roi.currency
+            : "INR",
         avgDealValue: asNum(roi.avgDealValue, 500000),
-        currentMonthlyQualifiedLeads: asNum(roi.currentMonthlyQualifiedLeads, 2),
+        currentMonthlyQualifiedLeads: asNum(
+          roi.currentMonthlyQualifiedLeads,
+          2,
+        ),
         projectedMonthlyQualifiedLeads: asNum(
           roi.projectedMonthlyQualifiedLeads,
           6,
@@ -594,8 +617,12 @@ export default function RoomsPanel({
 
     const customSteps = splitLines(builder.customStepsText)
       .map((line, idx) => {
-        const [title = "", rawOwner = "joint", stage = "Alignment", rawDue = ""] =
-          line.split("|").map((p) => p.trim());
+        const [
+          title = "",
+          rawOwner = "joint",
+          stage = "Alignment",
+          rawDue = "",
+        ] = line.split("|").map((p) => p.trim());
         const owner: StepOwner =
           rawOwner === "marvoz" ||
           rawOwner === "client" ||
@@ -652,7 +679,8 @@ export default function RoomsPanel({
           currency: builder.roiCurrency,
           avgDealValue: builder.avgDealValue,
           currentMonthlyQualifiedLeads: builder.currentMonthlyQualifiedLeads,
-          projectedMonthlyQualifiedLeads: builder.projectedMonthlyQualifiedLeads,
+          projectedMonthlyQualifiedLeads:
+            builder.projectedMonthlyQualifiedLeads,
           closeRatePercent: builder.closeRatePercent,
           monthlyProgramInvestment: builder.monthlyProgramInvestment,
           delayMonths: builder.delayMonths,
@@ -708,7 +736,9 @@ export default function RoomsPanel({
       setNotice({
         kind: "err",
         text:
-          err instanceof Error ? err.message : "Could not build review summary.",
+          err instanceof Error
+            ? err.message
+            : "Could not build review summary.",
       });
     }
   }
@@ -753,7 +783,11 @@ export default function RoomsPanel({
         buyerEmail: tokenEmail.trim(),
         expiresInDays: tokenDays,
         maxUses: parsedMaxUses,
-      })) as { token: string; sharePath: string; tokenRecord: RoomTokenSummary };
+      })) as {
+        token: string;
+        sharePath: string;
+        tokenRecord: RoomTokenSummary;
+      };
 
       setIssuedSecret({
         token: res.token,
@@ -846,7 +880,7 @@ export default function RoomsPanel({
   const fullShareUrl =
     issuedSecret && typeof window !== "undefined"
       ? `${window.location.origin}${issuedSecret.sharePath}`
-      : issuedSecret?.sharePath ?? "";
+      : (issuedSecret?.sharePath ?? "");
 
   const activeQuestions: RoomQuestionEntry[] = useMemo(() => {
     if (!activeRoomEntry) return [];
@@ -870,7 +904,11 @@ export default function RoomsPanel({
           Add or qualify a target first before building a private buyer room.
         </p>
         <div className="row" style={{ marginTop: "0.75rem" }}>
-          <button type="button" className="primary" onClick={() => go("discover")}>
+          <button
+            type="button"
+            className="primary"
+            onClick={() => go("discover")}
+          >
             Go to Discovery
           </button>
           <button type="button" onClick={() => go("sales")}>
@@ -895,7 +933,11 @@ export default function RoomsPanel({
       {/* Navigation Tabs */}
       <div className="panel">
         <div className="row" style={{ justifyContent: "space-between" }}>
-          <div className="gtm-tabs" role="tablist" aria-label="Buyer room views">
+          <div
+            className="gtm-tabs"
+            role="tablist"
+            aria-label="Buyer room views"
+          >
             {(
               [
                 ["rooms", `Rooms (${roomsList.length})`],
@@ -919,7 +961,7 @@ export default function RoomsPanel({
 
           <div className="row">
             {summaryData?.isGrowthLab && (
-              <span className="gtm-badge">Growth Lab Mode</span>
+              <span className="gtm-badge">Marvoz Agency</span>
             )}
             <button
               type="button"
@@ -935,7 +977,10 @@ export default function RoomsPanel({
       {/* TAB 1: Rooms Overview */}
       {tab === "rooms" && (
         <div className="panel">
-          <div className="row" style={{ justifyContent: "space-between", marginBottom: "0.75rem" }}>
+          <div
+            className="row"
+            style={{ justifyContent: "space-between", marginBottom: "0.75rem" }}
+          >
             <div>
               <h3>Private Buyer Rooms</h3>
               <p className="muted">
@@ -962,8 +1007,8 @@ export default function RoomsPanel({
           {roomsList.length === 0 ? (
             <div className="gtm-notice">
               No private buyer rooms created yet for this workspace. Create one
-              to assemble a target&apos;s personalized assessment, verified proof,
-              pilot scope, ROI estimator, and mutual action checklist.
+              to assemble a target&apos;s personalized assessment, verified
+              proof, pilot scope, ROI estimator, and mutual action checklist.
             </div>
           ) : (
             <div className="gtm-table-wrap">
@@ -991,7 +1036,9 @@ export default function RoomsPanel({
                             {target?.buyer ? ` · ${target.buyer}` : ""}
                           </div>
                           {isPricingLinked && (
-                            <span className="gtm-badge">Admin-only Pricing</span>
+                            <span className="gtm-badge">
+                              Admin-only Pricing
+                            </span>
                           )}
                         </td>
                         <td>
@@ -1010,7 +1057,8 @@ export default function RoomsPanel({
                             {entry.humanSummary.includedAssets.length} linked
                           </div>
                           <div className="muted">
-                            Checklist: {entry.humanSummary.sectionsSummary.checklistTotal}{" "}
+                            Checklist:{" "}
+                            {entry.humanSummary.sectionsSummary.checklistTotal}{" "}
                             step(s)
                           </div>
                         </td>
@@ -1045,7 +1093,9 @@ export default function RoomsPanel({
                                   ? "primary"
                                   : undefined
                               }
-                              onClick={() => void openReviewForRoom(entry.room.id)}
+                              onClick={() =>
+                                void openReviewForRoom(entry.room.id)
+                              }
                             >
                               Review
                             </button>
@@ -1082,7 +1132,10 @@ export default function RoomsPanel({
       {/* TAB 2: Room Builder */}
       {tab === "builder" && (
         <form onSubmit={handleSaveRoom} className="panel">
-          <div className="row" style={{ justifyContent: "space-between", marginBottom: "0.75rem" }}>
+          <div
+            className="row"
+            style={{ justifyContent: "space-between", marginBottom: "0.75rem" }}
+          >
             <h3>{builder.id ? "Edit Buyer Room Draft" : "Build Buyer Room"}</h3>
             <div className="row">
               {role === "admin" && (
@@ -1160,7 +1213,8 @@ export default function RoomsPanel({
           {/* Approved Assets Picker */}
           <details open style={{ marginBottom: "0.85rem" }}>
             <summary>
-              Approved Assets Snapshot (same target only; live re-verified on buyer access)
+              Approved Assets Snapshot (same target only; live re-verified on
+              buyer access)
             </summary>
             <div className="fields">
               <label>
@@ -1198,7 +1252,8 @@ export default function RoomsPanel({
                     <option value="">None attached</option>
                     {targetPricing.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.title} ({p.mode}, ₹{p.monthlyInr.toLocaleString("en-IN")}/mo · {p.status})
+                        {p.title} ({p.mode}, ₹
+                        {p.monthlyInr.toLocaleString("en-IN")}/mo · {p.status})
                       </option>
                     ))}
                   </select>
@@ -1248,15 +1303,16 @@ export default function RoomsPanel({
 
             {builder.pricingItemId && role === "admin" && (
               <div className="gtm-notice" style={{ marginTop: "0.6rem" }}>
-                Attaching a pricing offer marks this buyer room and its tokens as{" "}
-                <strong>admin-only</strong>. Only buyer-safe commercial text is
-                snapshotted; internal costs and margins are excluded.
+                Attaching a pricing offer marks this buyer room and its tokens
+                as <strong>admin-only</strong>. Only buyer-safe commercial text
+                is snapshotted; internal costs and margins are excluded.
               </div>
             )}
 
             <div style={{ marginTop: "0.75rem" }}>
               <div className="muted" style={{ marginBottom: "0.35rem" }}>
-                Published, consented case studies (re-verified live on every buyer request):
+                Published, consented case studies (re-verified live on every
+                buyer request):
               </div>
               {(eligible?.caseStudies ?? []).length === 0 ? (
                 <div className="row">
@@ -1322,7 +1378,10 @@ export default function RoomsPanel({
                   type="text"
                   value={builder.headline}
                   onChange={(e) =>
-                    setBuilder((prev) => ({ ...prev, headline: e.target.value }))
+                    setBuilder((prev) => ({
+                      ...prev,
+                      headline: e.target.value,
+                    }))
                   }
                 />
               </label>
@@ -1417,7 +1476,10 @@ export default function RoomsPanel({
 
           {/* ROI & Cost of Inaction */}
           <details style={{ marginBottom: "0.85rem" }}>
-            <summary>Configurable ROI &amp; Cost-of-Inaction Defaults (labelled as estimates)</summary>
+            <summary>
+              Configurable ROI &amp; Cost-of-Inaction Defaults (labelled as
+              estimates)
+            </summary>
             <label style={{ marginBottom: "0.6rem" }}>
               <input
                 type="checkbox"
@@ -1561,14 +1623,20 @@ export default function RoomsPanel({
 
           {/* Lower-Risk Pilot Scope */}
           <details style={{ marginBottom: "0.85rem" }}>
-            <summary>Lower-Risk Pilot Scope (Inputs, Deliverables, Timeline, Acceptance, Expansion)</summary>
+            <summary>
+              Lower-Risk Pilot Scope (Inputs, Deliverables, Timeline,
+              Acceptance, Expansion)
+            </summary>
             <label>
               Pilot title
               <input
                 type="text"
                 value={builder.pilotTitle}
                 onChange={(e) =>
-                  setBuilder((prev) => ({ ...prev, pilotTitle: e.target.value }))
+                  setBuilder((prev) => ({
+                    ...prev,
+                    pilotTitle: e.target.value,
+                  }))
                 }
               />
             </label>
@@ -1645,7 +1713,9 @@ export default function RoomsPanel({
 
           {/* Proposal Summary, FAQs, Booking CTA & Custom Checklist */}
           <details style={{ marginBottom: "0.85rem" }}>
-            <summary>Proposal Summary, FAQs, Booking CTA &amp; Checklist</summary>
+            <summary>
+              Proposal Summary, FAQs, Booking CTA &amp; Checklist
+            </summary>
             <label>
               Buyer-safe proposal summary
               <textarea
@@ -1714,7 +1784,8 @@ export default function RoomsPanel({
             </div>
             {!builder.mutualPlanId && (
               <label style={{ marginTop: "0.6rem" }}>
-                Custom checklist steps (one per line: Title | buyer/joint/marvoz/client | Stage | YYYY-MM-DD)
+                Custom checklist steps (one per line: Title |
+                buyer/joint/marvoz/client | Stage | YYYY-MM-DD)
                 <textarea
                   rows={3}
                   value={builder.customStepsText}
@@ -1749,7 +1820,9 @@ export default function RoomsPanel({
               <label style={{ minWidth: "240px" }}>
                 Select room to review
                 <select
-                  value={reviewSummary?.roomId || activeRoomEntry?.room.id || ""}
+                  value={
+                    reviewSummary?.roomId || activeRoomEntry?.room.id || ""
+                  }
                   onChange={(e) => void openReviewForRoom(e.target.value)}
                 >
                   {roomsList.map((r) => (
@@ -1762,7 +1835,9 @@ export default function RoomsPanel({
               {activeRoomEntry && (
                 <button
                   type="button"
-                  onClick={() => void openReviewForRoom(activeRoomEntry.room.id)}
+                  onClick={() =>
+                    void openReviewForRoom(activeRoomEntry.room.id)
+                  }
                 >
                   Refresh Live Verification
                 </button>
@@ -1777,17 +1852,24 @@ export default function RoomsPanel({
                 className="primary"
                 onClick={() => void openReviewForRoom(activeRoomEntry.room.id)}
               >
-                Load Human-Visible Summary for &ldquo;{activeRoomEntry.room.title}&rdquo;
+                Load Human-Visible Summary for &ldquo;
+                {activeRoomEntry.room.title}&rdquo;
               </button>
             </div>
           ) : !reviewSummary ? (
-            <p className="muted">Save a room draft first to review before publishing.</p>
+            <p className="muted">
+              Save a room draft first to review before publishing.
+            </p>
           ) : (
             <div style={{ display: "grid", gap: "0.85rem" }}>
               <div className="row">
-                <span className="gtm-badge">Target: {reviewSummary.targetCompany}</span>
+                <span className="gtm-badge">
+                  Target: {reviewSummary.targetCompany}
+                </span>
                 {reviewSummary.includesPricing && (
-                  <span className="gtm-badge">Admin-Only Commercial Pricing</span>
+                  <span className="gtm-badge">
+                    Admin-Only Commercial Pricing
+                  </span>
                 )}
                 <span className="gtm-badge subtle">
                   Snapshot: {reviewSummary.snapshotHash.slice(0, 12)}
@@ -1809,15 +1891,17 @@ export default function RoomsPanel({
                 <strong>Included Buyer-Safe Sections</strong>
                 <ul className="muted" style={{ margin: "0.35rem 0 0 1.2rem" }}>
                   <li>
-                    Assessment: {reviewSummary.sectionsSummary.assessmentHeadline}
+                    Assessment:{" "}
+                    {reviewSummary.sectionsSummary.assessmentHeadline}
                     {reviewSummary.sectionsSummary.assessmentExcerpt
                       ? ` — "${reviewSummary.sectionsSummary.assessmentExcerpt}…"`
                       : ""}
                   </li>
                   <li>
-                    Proof: {reviewSummary.sectionsSummary.caseStudyCount} consented
-                    case study snapshot(s),{" "}
-                    {reviewSummary.sectionsSummary.testimonialCount} testimonial(s),{" "}
+                    Proof: {reviewSummary.sectionsSummary.caseStudyCount}{" "}
+                    consented case study snapshot(s),{" "}
+                    {reviewSummary.sectionsSummary.testimonialCount}{" "}
+                    testimonial(s),{" "}
                     {reviewSummary.sectionsSummary.caseLinkCount} HTTPS link(s)
                   </li>
                   <li>
@@ -1827,15 +1911,17 @@ export default function RoomsPanel({
                       : "Disabled"}
                   </li>
                   <li>
-                    Pilot Scope: {reviewSummary.sectionsSummary.pilotInputsCount}{" "}
-                    input(s), {reviewSummary.sectionsSummary.pilotDeliverablesCount}{" "}
+                    Pilot Scope:{" "}
+                    {reviewSummary.sectionsSummary.pilotInputsCount} input(s),{" "}
+                    {reviewSummary.sectionsSummary.pilotDeliverablesCount}{" "}
                     deliverable(s),{" "}
-                    {reviewSummary.sectionsSummary.pilotAcceptanceCount} acceptance
-                    criteria
+                    {reviewSummary.sectionsSummary.pilotAcceptanceCount}{" "}
+                    acceptance criteria
                   </li>
                   <li>
-                    Checklist: {reviewSummary.sectionsSummary.checklistTotal} shared
-                    step(s) ({reviewSummary.sectionsSummary.checklistBuyerInteractive}{" "}
+                    Checklist: {reviewSummary.sectionsSummary.checklistTotal}{" "}
+                    shared step(s) (
+                    {reviewSummary.sectionsSummary.checklistBuyerInteractive}{" "}
                     buyer-interactive) · FAQs:{" "}
                     {reviewSummary.sectionsSummary.faqCount} · Booking CTA:{" "}
                     {reviewSummary.sectionsSummary.bookingUrl || "None"}
@@ -1888,8 +1974,9 @@ export default function RoomsPanel({
                   disabled={!reviewSummary.readyToPublish}
                   onChange={(e) => setHumanConfirmed(e.target.checked)}
                 />
-                I have reviewed this exact buyer-safe summary and approve publishing
-                snapshot <code>{reviewSummary.snapshotHash.slice(0, 12)}</code>.
+                I have reviewed this exact buyer-safe summary and approve
+                publishing snapshot{" "}
+                <code>{reviewSummary.snapshotHash.slice(0, 12)}</code>.
               </label>
 
               <div className="row">
@@ -1955,8 +2042,8 @@ export default function RoomsPanel({
             <div>
               <h3>Expiring Private Links &amp; Opt-In Engagement</h3>
               <p className="muted">
-                Share expiring private links or access codes for published rooms.
-                Links can be revoked anytime and are shown only once.
+                Share expiring private links or access codes for published
+                rooms. Links can be revoked anytime and are shown only once.
               </p>
             </div>
             {roomsList.length > 0 && (
@@ -1985,12 +2072,15 @@ export default function RoomsPanel({
             <>
               {activeRoomEntry.room.status !== "published" ? (
                 <div className="gtm-notice">
-                  This room is currently <strong>{activeRoomEntry.room.status}</strong>.
-                  Review the human-visible summary and publish it before issuing
-                  private buyer access.{" "}
+                  This room is currently{" "}
+                  <strong>{activeRoomEntry.room.status}</strong>. Review the
+                  human-visible summary and publish it before issuing private
+                  buyer access.{" "}
                   <button
                     type="button"
-                    onClick={() => void openReviewForRoom(activeRoomEntry.room.id)}
+                    onClick={() =>
+                      void openReviewForRoom(activeRoomEntry.room.id)
+                    }
                   >
                     Review &amp; Publish
                   </button>
@@ -2026,7 +2116,10 @@ export default function RoomsPanel({
                         value={tokenDays}
                         onChange={(e) =>
                           setTokenDays(
-                            Math.max(1, Math.min(90, Number(e.target.value) || 14)),
+                            Math.max(
+                              1,
+                              Math.min(90, Number(e.target.value) || 14),
+                            ),
                           )
                         }
                       />
@@ -2092,16 +2185,19 @@ export default function RoomsPanel({
                 <strong>Measurable Engagement (Opt-In Only):</strong>{" "}
                 {activeRoomEntry.engagement.optedInBuyers === 0 ? (
                   <span>
-                    No buyers have opted in to engagement tracking for this room.
+                    No buyers have opted in to engagement tracking for this
+                    room.
                   </span>
                 ) : (
                   <span>
-                    {activeRoomEntry.engagement.optedInBuyers} opted-in buyer(s) ·{" "}
-                    {activeRoomEntry.engagement.totalEvents} event(s) · ROI modeled:{" "}
-                    {activeRoomEntry.engagement.roiModeledCount} · FAQs opened:{" "}
-                    {activeRoomEntry.engagement.faqOpenedCount} · Booking CTA
-                    clicks: {activeRoomEntry.engagement.ctaClickedCount} · Last
-                    activity: {formatDate(activeRoomEntry.engagement.lastEventAt)}
+                    {activeRoomEntry.engagement.optedInBuyers} opted-in buyer(s)
+                    · {activeRoomEntry.engagement.totalEvents} event(s) · ROI
+                    modeled: {activeRoomEntry.engagement.roiModeledCount} · FAQs
+                    opened: {activeRoomEntry.engagement.faqOpenedCount} ·
+                    Booking CTA clicks:{" "}
+                    {activeRoomEntry.engagement.ctaClickedCount} · Last
+                    activity:{" "}
+                    {formatDate(activeRoomEntry.engagement.lastEventAt)}
                   </span>
                 )}
               </div>
@@ -2175,7 +2271,8 @@ export default function RoomsPanel({
               {(summaryData?.audit ?? []).length > 0 && (
                 <details>
                   <summary>
-                    Recent Room Security &amp; Activity Audit (no secrets or URLs logged)
+                    Recent Room Security &amp; Activity Audit (no secrets or
+                    URLs logged)
                   </summary>
                   <div className="gtm-table-wrap">
                     <table>
@@ -2227,34 +2324,35 @@ export default function RoomsPanel({
                   ))}
                 </select>
               )}
-              {activeRoomEntry && asStr(asRec(activeRoomEntry.room.data).mutualPlanId) && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    try {
-                      await run("sync_mutual_plan", {
-                        roomId: activeRoomEntry.room.id,
-                      });
-                      setNotice({
-                        kind: "ok",
-                        text: "Synced shared steps from linked mutual action plan.",
-                      });
-                      await loadSummary();
-                    } catch (err) {
-                      setNotice({
-                        kind: "err",
-                        text:
-                          err instanceof Error
-                            ? err.message
-                            : "Could not sync mutual plan.",
-                      });
-                    }
-                  }}
-                >
-                  Sync Mutual Plan
-                </button>
-              )}
+              {activeRoomEntry &&
+                asStr(asRec(activeRoomEntry.room.data).mutualPlanId) && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      try {
+                        await run("sync_mutual_plan", {
+                          roomId: activeRoomEntry.room.id,
+                        });
+                        setNotice({
+                          kind: "ok",
+                          text: "Synced shared steps from linked mutual action plan.",
+                        });
+                        await loadSummary();
+                      } catch (err) {
+                        setNotice({
+                          kind: "err",
+                          text:
+                            err instanceof Error
+                              ? err.message
+                              : "Could not sync mutual plan.",
+                        });
+                      }
+                    }}
+                  >
+                    Sync Mutual Plan
+                  </button>
+                )}
               <button type="button" onClick={() => go("rescue")}>
                 Open Mutual Plans
               </button>
@@ -2269,14 +2367,16 @@ export default function RoomsPanel({
                 Buyer checklist progress:{" "}
                 <strong>
                   {asNum(
-                    asRec(asRec(activeRoomEntry.room.data).buyerChecklistProgress)
-                      .completed,
+                    asRec(
+                      asRec(activeRoomEntry.room.data).buyerChecklistProgress,
+                    ).completed,
                     0,
                   )}{" "}
                   /{" "}
                   {asNum(
-                    asRec(asRec(activeRoomEntry.room.data).buyerChecklistProgress)
-                      .total,
+                    asRec(
+                      asRec(activeRoomEntry.room.data).buyerChecklistProgress,
+                    ).total,
                     0,
                   )}
                 </strong>{" "}
@@ -2295,13 +2395,18 @@ export default function RoomsPanel({
                 <div style={{ display: "grid", gap: "0.55rem" }}>
                   {activeQuestions.map((q) => (
                     <div key={q.id} className="gtm-notice">
-                      <div className="row" style={{ justifyContent: "space-between" }}>
+                      <div
+                        className="row"
+                        style={{ justifyContent: "space-between" }}
+                      >
                         <strong>
                           {q.by} ({q.role === "buyer" ? "Buyer" : "Staff"})
                         </strong>
                         <span className="muted">{formatDate(q.createdAt)}</span>
                       </div>
-                      <p style={{ marginTop: "0.35rem", whiteSpace: "pre-line" }}>
+                      <p
+                        style={{ marginTop: "0.35rem", whiteSpace: "pre-line" }}
+                      >
                         {q.text}
                       </p>
                     </div>

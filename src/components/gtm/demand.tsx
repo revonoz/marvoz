@@ -51,7 +51,10 @@ const PATTERN_LABEL_MAP: Record<DemandPattern, string> = Object.fromEntries(
   PATTERN_OPTIONS.map((p) => [p.value, p.label]),
 ) as Record<DemandPattern, string>;
 
-const DISCONFIRM_OPTIONS: Array<{ value: DisconfirmationCategory; label: string }> = [
+const DISCONFIRM_OPTIONS: Array<{
+  value: DisconfirmationCategory;
+  label: string;
+}> = [
   { value: "no_budget", label: "No Budget" },
   { value: "wrong_timing", label: "Wrong Timing" },
   { value: "incumbent_locked", label: "Incumbent Locked" },
@@ -129,19 +132,23 @@ export default function DemandPanel(props: PanelProps) {
   const [valDealValue, setValDealValue] = useState("");
   const [valRoomHandoff, setValRoomHandoff] = useState(false);
 
-  const [rejCategory, setRejCategory] = useState<DisconfirmationCategory>("wrong_timing");
+  const [rejCategory, setRejCategory] =
+    useState<DisconfirmationCategory>("wrong_timing");
   const [rejReason, setRejReason] = useState("");
   const [rejCreateTask, setRejCreateTask] = useState(false);
   const [rejRevisitDate, setRejRevisitDate] = useState("");
 
-  const [disCategory, setDisCategory] = useState<DisconfirmationCategory>("wrong_timing");
+  const [disCategory, setDisCategory] =
+    useState<DisconfirmationCategory>("wrong_timing");
   const [disReason, setDisReason] = useState("");
   const [disSource, setDisSource] = useState("staff_review");
 
   // Log Event form state
   const [evTargetId, setEvTargetId] = useState("");
   const [evTitle, setEvTitle] = useState("");
-  const [evPattern, setEvPattern] = useState<DemandPattern>("regulatory_deadlines");
+  const [evPattern, setEvPattern] = useState<DemandPattern>(
+    "regulatory_deadlines",
+  );
   const [evObservedAt, setEvObservedAt] = useState("");
   const [evDeadlineDate, setEvDeadlineDate] = useState("");
   const [evPrepLeadDays, setEvPrepLeadDays] = useState(30);
@@ -212,7 +219,10 @@ export default function DemandPanel(props: PanelProps) {
         : [];
       return (
         w.data.demandAutoRefresh === true ||
-        steps.some((s) => asStr(s.kind) === "dispatch" && asStr(s.op) === "demand:refresh")
+        steps.some(
+          (s) =>
+            asStr(s.kind) === "dispatch" && asStr(s.op) === "demand:refresh",
+        )
       );
     });
 
@@ -225,7 +235,8 @@ export default function DemandPanel(props: PanelProps) {
           i.kind === "meeting" ||
           i.kind === "crm_sync",
       ).length,
-      relationships: items.filter((i) => i.kind === "relationship_event").length,
+      relationships: items.filter((i) => i.kind === "relationship_event")
+        .length,
       radar: items.filter((i) => i.kind === "opportunity").length,
       events: events.length,
     };
@@ -234,7 +245,8 @@ export default function DemandPanel(props: PanelProps) {
     const calMap = new Map<string, FutureCalendarEntry>();
     const targetById = new Map(campaign.targets.map((t) => [t.id, t]));
     for (const dna of opportunities) {
-      const cal = dna.data.calendarEntry as FutureCalendarEntry | null | undefined;
+      const cal = dna.data.calendarEntry as
+        FutureCalendarEntry | null | undefined;
       if (cal && typeof cal === "object" && cal.expectedDate) {
         const dUntil = daysUntilIso(cal.expectedDate, nowMs);
         const lead = asNum(cal.prepLeadDays, 14);
@@ -259,7 +271,10 @@ export default function DemandPanel(props: PanelProps) {
       if (calMap.has(id)) continue;
       const dUntil = daysUntilIso(dt, nowMs);
       const lead = asNum(ev.data.prepLeadDays, 30);
-      const pat = (asStr(ev.data.pattern, "future_buyer_calendar") as DemandPattern);
+      const pat = asStr(
+        ev.data.pattern,
+        "future_buyer_calendar",
+      ) as DemandPattern;
       calMap.set(id, {
         id,
         targetId: ev.targetId,
@@ -519,26 +534,22 @@ export default function DemandPanel(props: PanelProps) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="row">
             <span className="gtm-badge">
-              Business DNA:{" "}
-              {derived.approvedDna ? `Approved (${derived.approvedDna.title})` : "Not approved (fallback active)"}
+              Client Strategy:{" "}
+              {derived.approvedDna
+                ? `Approved (${derived.approvedDna.title})`
+                : "Not approved"}
             </span>
-            <span className="gtm-badge subtle">
-              Feeds: {derived.feedCounts.signals} signals · {derived.feedCounts.crm} CRM ·{" "}
-              {derived.feedCounts.relationships} relationships · {derived.feedCounts.radar} radar ·{" "}
-              {derived.feedCounts.events} demand events
-            </span>
-            <span className="gtm-badge subtle">
-              Auto-Refresh:{" "}
-              {derived.refreshWf
-                ? `${wfActive ? "Active" : "Paused"}${wfCurrentInterval > 0 ? ` (every ${wfCurrentInterval}m · $0)` : ""}`
-                : "Not configured"}
-            </span>
+            {derived.opportunities.length > 0 && (
+              <span className="gtm-badge subtle">
+                {derived.counts.total} buying signal(s) tracked
+              </span>
+            )}
           </div>
 
           <div className="row">
             {!derived.approvedDna && (
               <button type="button" onClick={() => go("dna")}>
-                Open Business DNA
+                Set up Client Strategy
               </button>
             )}
             <button
@@ -549,46 +560,112 @@ export default function DemandPanel(props: PanelProps) {
                 void exec(
                   "refresh",
                   { refreshSource: "manual" },
-                  "Opportunity DNA refreshed across active targets (zero spend).",
+                  "Buying signals updated from active account evidence.",
                 )
               }
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Refresh Opportunity DNA ($0)
+              <Sparkles className="h-3.5 w-3.5" />
+              Find Opportunities
             </button>
           </div>
         </div>
 
+        <details className="mt-3">
+          <summary className="text-xs">
+            Data sources &amp; auto-refresh details
+          </summary>
+          <div className="row mt-2 text-xs text-[var(--text-muted)]">
+            <span className="gtm-badge subtle">
+              Sources: {derived.feedCounts.signals} signals ·{" "}
+              {derived.feedCounts.crm} CRM · {derived.feedCounts.relationships}{" "}
+              relationships · {derived.feedCounts.radar} radar ·{" "}
+              {derived.feedCounts.events} logged events
+            </span>
+            <span className="gtm-badge subtle">
+              Auto-Refresh:{" "}
+              {derived.refreshWf
+                ? `${wfActive ? "Active" : "Paused"}${wfCurrentInterval > 0 ? ` (every ${wfCurrentInterval}m)` : ""}`
+                : "Not configured"}
+            </span>
+          </div>
+        </details>
+
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {[
-            { label: "Opportunity DNA", value: derived.counts.total, target: "opportunities" as DemandTab },
-            { label: "High Confidence", value: derived.counts.highConf, target: "opportunities" as DemandTab },
-            { label: "Validated", value: derived.counts.validated, target: "opportunities" as DemandTab },
-            { label: "Aging / Stale", value: derived.counts.stale, target: "opportunities" as DemandTab },
-            { label: "Buyer Calendar", value: derived.calendar.length, target: "calendar" as DemandTab },
-            { label: "Cross-Industry Rules", value: derived.crossMaps.length, target: "mappings" as DemandTab },
+            {
+              label: "Buying Signals",
+              value: derived.counts.total,
+              target: "opportunities" as DemandTab,
+            },
+            {
+              label: "High Confidence",
+              value: derived.counts.highConf,
+              target: "opportunities" as DemandTab,
+            },
+            {
+              label: "Validated",
+              value: derived.counts.validated,
+              target: "opportunities" as DemandTab,
+            },
+            {
+              label: "Aging / Stale",
+              value: derived.counts.stale,
+              target: "opportunities" as DemandTab,
+            },
+            {
+              label: "Buyer Calendar",
+              value: derived.calendar.length,
+              target: "calendar" as DemandTab,
+            },
+            {
+              label: "Cross-Industry",
+              value: derived.crossMaps.length,
+              target: "mappings" as DemandTab,
+            },
           ].map((kpi) => (
             <button
               key={kpi.label}
               type="button"
               onClick={() => setTab(kpi.target)}
-              className="flex flex-col items-start rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-left"
+              className="flex flex-col items-start rounded-xl border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5 text-left"
             >
               <span className="text-[11px] text-[var(--text-muted)]">
                 {kpi.label}
               </span>
-              <span className="text-lg font-bold tabular-nums">{kpi.value}</span>
+              <span className="text-lg font-bold tabular-nums">
+                {kpi.value}
+              </span>
             </button>
           ))}
         </div>
 
-        <div className="gtm-tabs mt-3 border-t border-[var(--border)] pt-3">
+        <div className="gtm-subtabs mt-3">
           {(
             [
-              { key: "opportunities", label: "Opportunity DNA", icon: Sparkles, count: derived.counts.total },
-              { key: "events", label: "Log Demand Events", icon: Plus, count: derived.events.length },
-              { key: "calendar", label: "Future Buyer Calendar", icon: Calendar, count: derived.calendar.length },
-              { key: "mappings", label: "Cross-Industry & Auto-Refresh", icon: GitBranch, count: derived.crossMaps.length },
+              {
+                key: "opportunities",
+                label: "Buying Signals",
+                icon: Sparkles,
+                count: derived.counts.total,
+              },
+              {
+                key: "events",
+                label: "Log Demand Events",
+                icon: Plus,
+                count: derived.events.length,
+              },
+              {
+                key: "calendar",
+                label: "Future Buyer Calendar",
+                icon: Calendar,
+                count: derived.calendar.length,
+              },
+              {
+                key: "mappings",
+                label: "Cross-Industry & Auto-Refresh",
+                icon: GitBranch,
+                count: derived.crossMaps.length,
+              },
             ] as const
           ).map((t) => {
             const Icon = t.icon;
@@ -597,8 +674,7 @@ export default function DemandPanel(props: PanelProps) {
               <button
                 key={t.key}
                 type="button"
-                aria-pressed={active}
-                className={active ? "primary" : undefined}
+                aria-current={active ? "page" : undefined}
                 onClick={() => setTab(t.key)}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -621,56 +697,63 @@ export default function DemandPanel(props: PanelProps) {
       </section>
 
       {/* ================================================================= */}
-      {/* TAB 1: OPPORTUNITY DNA                                            */}
+      {/* TAB 1: BUYING SIGNALS                                             */}
       {/* ================================================================= */}
       {tab === "opportunities" && (
         <section className="panel space-y-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h3>Opportunity DNA Queue</h3>
+              <h3>Buying Signals Queue</h3>
               <p className="muted">
-                Combines observed live signals, CRM deals/activities, relationship
-                events, and approved Business DNA with explicit evidence vs.
-                hypothesis separation, time decay, and disconfirmations.
+                Spot why target accounts may buy now based on live signals, CRM
+                history, and approved Client Strategy.
               </p>
             </div>
-            <div className="row">
-              <label>
-                Status
-                <select
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                >
-                  <option value="all">All ({derived.counts.total})</option>
-                  <option value="open">Open ({derived.counts.open})</option>
-                  <option value="validated">Validated ({derived.counts.validated})</option>
-                  <option value="stale">Stale ({derived.counts.stale})</option>
-                  <option value="rejected">Rejected ({derived.counts.rejected})</option>
-                </select>
-              </label>
-              <label>
-                Demand pattern
-                <select
-                  value={patternFilter}
-                  onChange={(e) => setPatternFilter(e.target.value)}
-                >
-                  <option value="all">All 8 patterns</option>
-                  {PATTERN_OPTIONS.map((p) => (
-                    <option key={p.value} value={p.value}>
-                      {p.label}
+            {derived.opportunities.length > 0 && (
+              <div className="row">
+                <label>
+                  Status
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                  >
+                    <option value="all">All ({derived.counts.total})</option>
+                    <option value="open">Open ({derived.counts.open})</option>
+                    <option value="validated">
+                      Validated ({derived.counts.validated})
                     </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+                    <option value="stale">
+                      Stale ({derived.counts.stale})
+                    </option>
+                    <option value="rejected">
+                      Rejected ({derived.counts.rejected})
+                    </option>
+                  </select>
+                </label>
+                <label>
+                  Demand pattern
+                  <select
+                    value={patternFilter}
+                    onChange={(e) => setPatternFilter(e.target.value)}
+                  >
+                    <option value="all">All 8 patterns</option>
+                    {PATTERN_OPTIONS.map((p) => (
+                      <option key={p.value} value={p.value}>
+                        {p.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
           </div>
 
           {filteredOpportunities.length === 0 ? (
-            <div className="gtm-notice space-y-2">
+            <div className="gtm-notice space-y-3">
               <p>
                 {derived.opportunities.length === 0
-                  ? "No Opportunity DNA records synthesized yet. Run a zero-spend refresh to combine live signals, CRM activity, relationship events, and Business DNA across your targets, or log a demand event directly."
-                  : "No Opportunity DNA records match the current filter."}
+                  ? "No buying signals generated yet. Scan your existing account research, signals, and CRM notes to surface new opportunities."
+                  : "No buying signals match the current filter."}
               </p>
               <div className="row">
                 <button
@@ -681,19 +764,27 @@ export default function DemandPanel(props: PanelProps) {
                     void exec(
                       "refresh",
                       { refreshSource: "manual" },
-                      "Opportunity DNA synthesized (zero spend).",
+                      "Buying signals updated from active account evidence.",
                     )
                   }
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Synthesize Opportunity DNA
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Find Opportunities
                 </button>
                 <button type="button" onClick={() => setTab("events")}>
                   Log Observed Event
                 </button>
-                <button type="button" onClick={() => go("relationships")}>
-                  Open Relationships
-                </button>
+                {derived.opportunities.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter("all");
+                      setPatternFilter("all");
+                    }}
+                  >
+                    Reset Filters
+                  </button>
+                )}
               </div>
             </div>
           ) : (
@@ -709,10 +800,14 @@ export default function DemandPanel(props: PanelProps) {
                 const rec = d.recommendedAction;
                 const dnaAlign = d.dnaAlignment;
                 const val = d.validation;
-                const observedFacts: ObservedFact[] = Array.isArray(d.observedFacts)
+                const observedFacts: ObservedFact[] = Array.isArray(
+                  d.observedFacts,
+                )
                   ? d.observedFacts
                   : [];
-                const hypotheses: DemandHypothesis[] = Array.isArray(d.hypotheses)
+                const hypotheses: DemandHypothesis[] = Array.isArray(
+                  d.hypotheses,
+                )
                   ? d.hypotheses
                   : [];
                 const disconfirmations: DisconfirmationEntry[] = Array.isArray(
@@ -723,7 +818,9 @@ export default function DemandPanel(props: PanelProps) {
                 const contacts: DemandContact[] = Array.isArray(d.contacts)
                   ? d.contacts
                   : [];
-                const buyerRoles = Array.isArray(d.buyerRoles) ? d.buyerRoles : [];
+                const buyerRoles = Array.isArray(d.buyerRoles)
+                  ? d.buyerRoles
+                  : [];
                 const breakdown: CorroborationBreakdown[] = Array.isArray(
                   corr?.breakdown,
                 )
@@ -731,9 +828,7 @@ export default function DemandPanel(props: PanelProps) {
                   : [];
                 const patterns = asStrList(d.patterns) as DemandPattern[];
                 const crossMap = d.crossIndustryMapping as
-                  | CrossIndustryMappingEntry
-                  | null
-                  | undefined;
+                  CrossIndustryMappingEntry | null | undefined;
                 const score = asNum(corr?.score, 0);
                 const conf = asStr(corr?.confidence, "insufficient");
                 const isCardAction = activeActionCard?.id === item.id;
@@ -749,7 +844,8 @@ export default function DemandPanel(props: PanelProps) {
                         <div className="row">
                           <span
                             className={`gtm-badge ${
-                              item.status === "rejected" || item.status === "stale"
+                              item.status === "rejected" ||
+                              item.status === "stale"
                                 ? "subtle"
                                 : ""
                             }`}
@@ -765,7 +861,8 @@ export default function DemandPanel(props: PanelProps) {
                           {timing && (
                             <span className="gtm-badge subtle">
                               <Clock className="mr-1 h-3 w-3" />
-                              {timing.urgency.replace("_", " ")} · {timing.decayStatus}
+                              {timing.urgency.replace("_", " ")} ·{" "}
+                              {timing.decayStatus}
                             </span>
                           )}
                           {asNum(corr?.crmSignalCount, 0) > 0 && (
@@ -804,7 +901,10 @@ export default function DemandPanel(props: PanelProps) {
                             onClick={() =>
                               void exec(
                                 "refresh",
-                                { targetId: item.targetId, refreshSource: "manual" },
+                                {
+                                  targetId: item.targetId,
+                                  refreshSource: "manual",
+                                },
                                 `Refreshed ${asStr(d.company, item.title)} ($0).`,
                               )
                             }
@@ -849,8 +949,8 @@ export default function DemandPanel(props: PanelProps) {
                             Observed Evidence ({observedFacts.length})
                           </strong>
                           <span className="muted text-[11px]">
-                            Decay factor: {decay ? decay.decayFactor : "—"} (half-life{" "}
-                            {decay?.halfLifeDays ?? 30}d)
+                            Decay factor: {decay ? decay.decayFactor : "—"}{" "}
+                            (half-life {decay?.halfLifeDays ?? 30}d)
                           </span>
                         </div>
                         {observedFacts.length === 0 ? (
@@ -886,7 +986,8 @@ export default function DemandPanel(props: PanelProps) {
                             ))}
                             {observedFacts.length > 5 && (
                               <li className="muted">
-                                +{observedFacts.length - 5} more observed fact(s)
+                                +{observedFacts.length - 5} more observed
+                                fact(s)
                               </li>
                             )}
                           </ul>
@@ -948,9 +1049,12 @@ export default function DemandPanel(props: PanelProps) {
                     {val && val.status !== "pending" && (
                       <div className="gtm-notice text-xs">
                         <strong>
-                          {val.status === "validated" ? "Validated" : "Rejected"}
+                          {val.status === "validated"
+                            ? "Validated"
+                            : "Rejected"}
                         </strong>{" "}
-                        by {val.decidedBy || "staff"} on {shortDate(val.decidedAt)}
+                        by {val.decidedBy || "staff"} on{" "}
+                        {shortDate(val.decidedAt)}
                         {val.note ? ` — "${val.note}"` : ""}
                         {val.taskId ? ` · Task created` : ""}
                         {val.dealId ? ` · Sales deal linked` : ""}
@@ -967,7 +1071,9 @@ export default function DemandPanel(props: PanelProps) {
                         onSubmit={(e) => void handleValidateSubmit(e, item)}
                       >
                         <div className="flex items-center justify-between">
-                          <strong>Validate Opportunity DNA & Downstream Handoffs</strong>
+                          <strong>
+                            Validate Buying Signal &amp; Next Steps
+                          </strong>
                           <button
                             type="button"
                             onClick={() => setActiveActionCard(null)}
@@ -988,7 +1094,9 @@ export default function DemandPanel(props: PanelProps) {
                             <input
                               type="checkbox"
                               checked={valCreateTask}
-                              onChange={(e) => setValCreateTask(e.target.checked)}
+                              onChange={(e) =>
+                                setValCreateTask(e.target.checked)
+                              }
                             />
                             Create follow-up task
                           </label>
@@ -997,7 +1105,9 @@ export default function DemandPanel(props: PanelProps) {
                               <input
                                 type="checkbox"
                                 checked={valPromoteSales}
-                                onChange={(e) => setValPromoteSales(e.target.checked)}
+                                onChange={(e) =>
+                                  setValPromoteSales(e.target.checked)
+                                }
                               />
                               Promote to Sales deal & CRM activity
                             </label>
@@ -1006,7 +1116,9 @@ export default function DemandPanel(props: PanelProps) {
                             <input
                               type="checkbox"
                               checked={valRoomHandoff}
-                              onChange={(e) => setValRoomHandoff(e.target.checked)}
+                              onChange={(e) =>
+                                setValRoomHandoff(e.target.checked)
+                              }
                             />
                             Draft buyer-safe pilot brief for Deal Rooms
                           </label>
@@ -1018,7 +1130,9 @@ export default function DemandPanel(props: PanelProps) {
                               Task title
                               <input
                                 value={valTaskTitle}
-                                onChange={(e) => setValTaskTitle(e.target.value)}
+                                onChange={(e) =>
+                                  setValTaskTitle(e.target.value)
+                                }
                               />
                             </label>
                             <label>
@@ -1028,13 +1142,17 @@ export default function DemandPanel(props: PanelProps) {
                                 disabled={!isAssisted}
                                 onChange={(e) =>
                                   setValTaskOwner(
-                                    e.target.value === "client" ? "client" : "staff",
+                                    e.target.value === "client"
+                                      ? "client"
+                                      : "staff",
                                   )
                                 }
                               >
                                 <option value="staff">Staff</option>
                                 {isAssisted && (
-                                  <option value="client">Client (Assisted mode)</option>
+                                  <option value="client">
+                                    Client (Assisted mode)
+                                  </option>
                                 )}
                               </select>
                             </label>
@@ -1055,7 +1173,9 @@ export default function DemandPanel(props: PanelProps) {
                               Sales deal title
                               <input
                                 value={valDealTitle}
-                                onChange={(e) => setValDealTitle(e.target.value)}
+                                onChange={(e) =>
+                                  setValDealTitle(e.target.value)
+                                }
                               />
                             </label>
                             <label>
@@ -1064,7 +1184,9 @@ export default function DemandPanel(props: PanelProps) {
                                 type="number"
                                 min={0}
                                 value={valDealValue}
-                                onChange={(e) => setValDealValue(e.target.value)}
+                                onChange={(e) =>
+                                  setValDealValue(e.target.value)
+                                }
                                 placeholder="0"
                               />
                             </label>
@@ -1080,8 +1202,8 @@ export default function DemandPanel(props: PanelProps) {
                             Confirm Validation & Persist Handoffs
                           </button>
                           <span className="muted">
-                            Deal Room drafts stay in draft until explicitly approved
-                            before external sharing.
+                            Deal Room drafts stay in draft until explicitly
+                            approved before external sharing.
                           </span>
                         </div>
                       </form>
@@ -1093,7 +1215,7 @@ export default function DemandPanel(props: PanelProps) {
                         onSubmit={(e) => void handleRejectSubmit(e, item)}
                       >
                         <div className="flex items-center justify-between">
-                          <strong>Reject Opportunity DNA</strong>
+                          <strong>Dismiss Buying Signal</strong>
                           <button
                             type="button"
                             onClick={() => setActiveActionCard(null)}
@@ -1135,7 +1257,9 @@ export default function DemandPanel(props: PanelProps) {
                             <input
                               type="checkbox"
                               checked={rejCreateTask}
-                              onChange={(e) => setRejCreateTask(e.target.checked)}
+                              onChange={(e) =>
+                                setRejCreateTask(e.target.checked)
+                              }
                             />
                             Schedule staff revisit task
                           </label>
@@ -1145,12 +1269,18 @@ export default function DemandPanel(props: PanelProps) {
                               <input
                                 type="date"
                                 value={rejRevisitDate}
-                                onChange={(e) => setRejRevisitDate(e.target.value)}
+                                onChange={(e) =>
+                                  setRejRevisitDate(e.target.value)
+                                }
                               />
                             </label>
                           )}
                         </div>
-                        <button type="submit" className="primary" disabled={busy}>
+                        <button
+                          type="submit"
+                          className="primary"
+                          disabled={busy}
+                        >
                           Confirm Rejection & Log Disconfirmation
                         </button>
                       </form>
@@ -1207,28 +1337,33 @@ export default function DemandPanel(props: PanelProps) {
                             placeholder="Hiring freeze announced for Q2; external vendor spend paused"
                           />
                         </label>
-                        <button type="submit" className="primary" disabled={busy}>
+                        <button
+                          type="submit"
+                          className="primary"
+                          disabled={busy}
+                        >
                           Record Disconfirmation & Recalculate Score
                         </button>
                       </form>
                     )}
 
-                    {/* Progressive Disclosure: Full Opportunity DNA Anatomy */}
+                    {/* Progressive Disclosure: Full Buying Signal Details */}
                     <details>
                       <summary>
-                        Full Opportunity DNA Anatomy (Business DNA, Buyer Roles,
-                        Timing, Outsourcing, Budget, Pilot Offer & Corroboration Math)
+                        Full Buying Signal Details (Strategy, Buyer Roles,
+                        Timing, Outsourcing, Budget, Pilot Offer &amp; Scoring)
                       </summary>
                       <div className="space-y-3 text-xs">
                         <div className="grid gap-3 md:grid-cols-3">
                           <div className="rounded-lg border border-[var(--border)] bg-white p-2.5">
-                            <strong>Business DNA Alignment</strong>
+                            <strong>Client Strategy Alignment</strong>
                             <p className="muted mt-1">{dnaAlign?.rationale}</p>
                             {crossMap && (
                               <p className="mt-1">
                                 <strong>Cross-Industry Bridge:</strong>{" "}
-                                {crossMap.sourceIndustry} → {crossMap.targetIndustry} (
-                                {crossMap.sharedNeed})
+                                {crossMap.sourceIndustry} →{" "}
+                                {crossMap.targetIndustry} ({crossMap.sharedNeed}
+                                )
                               </p>
                             )}
                           </div>
@@ -1241,7 +1376,9 @@ export default function DemandPanel(props: PanelProps) {
                             </p>
                             <p className="muted">{timing?.rationale}</p>
                             <p className="mt-1">
-                              <strong>Outsourcing ({outsourcing?.likelihood}):</strong>{" "}
+                              <strong>
+                                Outsourcing ({outsourcing?.likelihood}):
+                              </strong>{" "}
                               {outsourcing?.makeVsBuyNote}
                             </p>
                           </div>
@@ -1252,7 +1389,9 @@ export default function DemandPanel(props: PanelProps) {
                             {budget?.estimatedValueInr ? (
                               <p className="mt-1 font-semibold">
                                 Observed estimate: INR{" "}
-                                {budget.estimatedValueInr.toLocaleString("en-IN")}
+                                {budget.estimatedValueInr.toLocaleString(
+                                  "en-IN",
+                                )}
                               </p>
                             ) : null}
                             {budget?.signals?.length ? (
@@ -1283,7 +1422,9 @@ export default function DemandPanel(props: PanelProps) {
                                     {r.coverage}
                                   </span>{" "}
                                   <strong>{r.role}</strong>
-                                  {r.contactName ? ` — ${r.contactName}` : " — unmapped"}
+                                  {r.contactName
+                                    ? ` — ${r.contactName}`
+                                    : " — unmapped"}
                                 </li>
                               ))}
                             </ul>
@@ -1308,12 +1449,10 @@ export default function DemandPanel(props: PanelProps) {
                         <div className="rounded-lg border border-[var(--border)] bg-white p-2.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <strong>
-                              Transparent Corroboration Breakdown (Score {score}/100 ·
-                              Raw {corr?.rawScore ?? score}/100)
+                              Transparent Corroboration Breakdown (Score {score}
+                              /100 · Raw {corr?.rawScore ?? score}/100)
                             </strong>
-                            <span className="muted">
-                              {decay?.note}
-                            </span>
+                            <span className="muted">{decay?.note}</span>
                           </div>
                           <div className="gtm-table-wrap mt-2">
                             <table>
@@ -1341,12 +1480,14 @@ export default function DemandPanel(props: PanelProps) {
                             <div className="mt-2 rounded-lg border border-red-200 bg-red-50/40 p-2">
                               <strong className="inline-flex items-center gap-1 text-red-900">
                                 <AlertTriangle className="h-3.5 w-3.5" />
-                                Active Disconfirmations ({disconfirmations.length})
+                                Active Disconfirmations (
+                                {disconfirmations.length})
                               </strong>
                               <ul className="mt-1 list-disc pl-4">
                                 {disconfirmations.map((dis) => (
                                   <li key={dis.id}>
-                                    <strong>[{dis.category}]</strong> {dis.reason}{" "}
+                                    <strong>[{dis.category}]</strong>{" "}
+                                    {dis.reason}{" "}
                                     <span className="muted">
                                       (-{dis.penalty} pts · {dis.source} ·{" "}
                                       {shortDate(dis.recordedAt)})
@@ -1376,11 +1517,15 @@ export default function DemandPanel(props: PanelProps) {
             <h3>Log Observed Demand Event</h3>
             <p className="muted">
               Record concrete client or market events (product lifecycle, award
-              subcontracting, hiring/outsourcing, incumbent displacement, champion
-              moves, regulatory deadlines, buyer calendar windows, or cross-industry
-              triggers). Linked targets refresh automatically with zero spend.
+              subcontracting, hiring/outsourcing, incumbent displacement,
+              champion moves, regulatory deadlines, buyer calendar windows, or
+              cross-industry triggers). Linked targets refresh automatically
+              with zero spend.
             </p>
-            <form className="mt-3 space-y-3" onSubmit={(e) => void handleLogEvent(e)}>
+            <form
+              className="mt-3 space-y-3"
+              onSubmit={(e) => void handleLogEvent(e)}
+            >
               <div className="fields">
                 <label>
                   Target account (optional for market-wide deadlines)
@@ -1400,7 +1545,9 @@ export default function DemandPanel(props: PanelProps) {
                   Demand pattern
                   <select
                     value={evPattern}
-                    onChange={(e) => setEvPattern(e.target.value as DemandPattern)}
+                    onChange={(e) =>
+                      setEvPattern(e.target.value as DemandPattern)
+                    }
                   >
                     {PATTERN_OPTIONS.map((p) => (
                       <option key={p.value} value={p.value}>
@@ -1485,7 +1632,8 @@ export default function DemandPanel(props: PanelProps) {
 
               <details>
                 <summary>
-                  Optional Structured Signals (Budget, Outsourcing, Contact, Cross-Industry)
+                  Optional Structured Signals (Budget, Outsourcing, Contact,
+                  Cross-Industry)
                 </summary>
                 <div className="fields">
                   <label>
@@ -1561,8 +1709,9 @@ export default function DemandPanel(props: PanelProps) {
             <h3>Logged Demand Events ({derived.events.length})</h3>
             {derived.events.length === 0 ? (
               <p className="muted mt-2">
-                No manual demand events logged yet. Signals from Discover, Radar,
-                Sales/CRM, and Relationships also feed the engine automatically.
+                No manual demand events logged yet. Signals from Discover,
+                Radar, Sales/CRM, and Relationships also feed the engine
+                automatically.
               </p>
             ) : (
               <div className="gtm-table-wrap mt-3">
@@ -1579,17 +1728,23 @@ export default function DemandPanel(props: PanelProps) {
                   </thead>
                   <tbody>
                     {derived.events.map((ev) => {
-                      const target = campaign.targets.find((t) => t.id === ev.targetId);
+                      const target = campaign.targets.find(
+                        (t) => t.id === ev.targetId,
+                      );
                       const pat = asStr(ev.data.pattern) as DemandPattern;
                       return (
                         <tr key={ev.id}>
                           <td>
                             <strong>{ev.title}</strong>
-                            <div className="muted">{asStr(ev.data.evidence)}</div>
+                            <div className="muted">
+                              {asStr(ev.data.evidence)}
+                            </div>
                           </td>
                           <td>{PATTERN_LABEL_MAP[pat] ?? pat}</td>
                           <td>{target?.company ?? "Market-wide"}</td>
-                          <td>{shortDate(asStr(ev.data.deadlineDate) || ev.due)}</td>
+                          <td>
+                            {shortDate(asStr(ev.data.deadlineDate) || ev.due)}
+                          </td>
                           <td>{asStr(ev.data.source)}</td>
                           <td>
                             <button
@@ -1626,9 +1781,9 @@ export default function DemandPanel(props: PanelProps) {
             <div>
               <h3>Future Buyer Calendar</h3>
               <p className="muted">
-                Forward-looking regulatory deadlines, procurement cycles, renewal
-                windows, exhibitions, product milestones, and champion check-ins
-                with pre-positioning lead times.
+                Forward-looking regulatory deadlines, procurement cycles,
+                renewal windows, exhibitions, product milestones, and champion
+                check-ins with pre-positioning lead times.
               </p>
             </div>
             <button type="button" onClick={() => setTab("events")}>
@@ -1640,7 +1795,8 @@ export default function DemandPanel(props: PanelProps) {
           {derived.calendar.length === 0 ? (
             <p className="muted mt-3">
               No upcoming buyer calendar dates detected yet. Log a regulatory
-              deadline, renewal window, or follow-up date to populate prep windows.
+              deadline, renewal window, or follow-up date to populate prep
+              windows.
             </p>
           ) : (
             <div className="gtm-table-wrap mt-3">
@@ -1701,9 +1857,10 @@ export default function DemandPanel(props: PanelProps) {
               <div>
                 <h3>Ongoing Automatic Refresh (Zero-Spend Command Workflow)</h3>
                 <p className="muted">
-                  Opt-in Command workflow that runs <code>demand:refresh</code> on
-                  schedule to recompute corroboration, time decay, CRM/relationship
-                  feeds, and buyer calendar alerts without external API spend.
+                  Opt-in Command workflow that runs <code>demand:refresh</code>{" "}
+                  on schedule to recompute corroboration, time decay,
+                  CRM/relationship feeds, and buyer calendar alerts without
+                  external API spend.
                 </p>
               </div>
               <button type="button" onClick={() => go("command")}>
@@ -1716,8 +1873,8 @@ export default function DemandPanel(props: PanelProps) {
               <div className="gtm-notice text-xs">
                 <strong>{derived.refreshWf.title}</strong> · Status:{" "}
                 <strong>{derived.refreshWf.status}</strong> · Interval:{" "}
-                {wfCurrentInterval > 0 ? `${wfCurrentInterval} min` : "manual"} ·
-                Runs: {asNum(derived.refreshWf.data.runCount, 0)} · Last run:{" "}
+                {wfCurrentInterval > 0 ? `${wfCurrentInterval} min` : "manual"}{" "}
+                · Runs: {asNum(derived.refreshWf.data.runCount, 0)} · Last run:{" "}
                 {shortDate(asStr(derived.refreshWf.data.lastRunAt))}
               </div>
             )}
@@ -1796,10 +1953,10 @@ export default function DemandPanel(props: PanelProps) {
                 : "Cross-Industry Mapping Rules"}
             </h3>
             <p className="muted">
-              Map proven capabilities and proof from one industry in your approved
-              Business DNA to adjacent industries sharing the same operational
-              trigger. Matched accounts surface clearly labelled cross-industry
-              hypotheses.
+              Map proven capabilities and proof from one industry in your
+              approved Business DNA to adjacent industries sharing the same
+              operational trigger. Matched accounts surface clearly labelled
+              cross-industry hypotheses.
             </p>
 
             <form
@@ -1930,7 +2087,9 @@ export default function DemandPanel(props: PanelProps) {
                       <tr key={m.id}>
                         <td>
                           <strong>{m.title}</strong>
-                          <div className="muted">{asStr(m.data.sharedNeed)}</div>
+                          <div className="muted">
+                            {asStr(m.data.sharedNeed)}
+                          </div>
                         </td>
                         <td>
                           {asStr(m.data.sourceIndustry)} →{" "}

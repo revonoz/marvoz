@@ -16,10 +16,7 @@ import {
   type SignalCategory,
   type StepStatus,
 } from "@/lib/gtm/rescueShared";
-import type {
-  DealRescueReport,
-  RescueSummaryPayload,
-} from "@/lib/gtm/rescue";
+import type { DealRescueReport, RescueSummaryPayload } from "@/lib/gtm/rescue";
 
 type WorkspaceTab = "health" | "plan" | "accountability" | "outcomes";
 type PortfolioFilter = "all" | "risk" | "overdue" | "planned";
@@ -114,9 +111,9 @@ function shortDate(iso: string): string {
 function isRescueSummary(value: unknown): value is RescueSummaryPayload {
   return Boolean(
     value &&
-      typeof value === "object" &&
-      Array.isArray((value as RescueSummaryPayload).deals) &&
-      (value as RescueSummaryPayload).portfolio,
+    typeof value === "object" &&
+    Array.isArray((value as RescueSummaryPayload).deals) &&
+    (value as RescueSummaryPayload).portfolio,
   );
 }
 
@@ -130,9 +127,10 @@ export default function RescuePanel({
 }: PanelProps) {
   const [summary, setSummary] = useState<RescueSummaryPayload | null>(null);
   const [loadingInit, setLoadingInit] = useState(false);
-  const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(
-    null,
-  );
+  const [notice, setNotice] = useState<{
+    kind: "ok" | "err";
+    text: string;
+  } | null>(null);
   const [filter, setFilter] = useState<PortfolioFilter>("all");
   const [selectedDealId, setSelectedDealId] = useState<string>("");
   const [tab, setTab] = useState<WorkspaceTab>("health");
@@ -212,7 +210,10 @@ export default function RescuePanel({
     } catch (err) {
       setNotice({
         kind: "err",
-        text: err instanceof Error ? err.message : "Could not load deal rescue data.",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Could not load deal rescue data.",
       });
     } finally {
       setLoadingInit(false);
@@ -236,7 +237,10 @@ export default function RescuePanel({
     ): Promise<Record<string, unknown> | null> => {
       setNotice(null);
       try {
-        const res = (await run(action, payload)) as Record<string, unknown> | null;
+        const res = (await run(action, payload)) as Record<
+          string,
+          unknown
+        > | null;
         if (res && isRescueSummary(res.summary)) {
           const nextSummary = res.summary;
           setSummary(nextSummary);
@@ -251,7 +255,10 @@ export default function RescuePanel({
       } catch (err) {
         setNotice({
           kind: "err",
-          text: err instanceof Error ? err.message : "Action could not be completed.",
+          text:
+            err instanceof Error
+              ? err.message
+              : "Action could not be completed.",
         });
         return null;
       }
@@ -262,9 +269,7 @@ export default function RescuePanel({
   const deals = summary?.deals ?? [];
   const filteredDeals = useMemo(() => {
     if (filter === "risk") {
-      return deals.filter(
-        (d) => d.band === "critical" || d.band === "at_risk",
-      );
+      return deals.filter((d) => d.band === "critical" || d.band === "at_risk");
     }
     if (filter === "overdue") {
       return deals.filter((d) => d.sla.totalOverdue > 0);
@@ -313,7 +318,10 @@ export default function RescuePanel({
   const dna = summary?.approvedDna;
   const portfolio = summary?.portfolio;
 
-  function selectDimensionForEdit(deal: DealRescueReport, key: HealthDimensionKey) {
+  function selectDimensionForEdit(
+    deal: DealRescueReport,
+    key: HealthDimensionKey,
+  ) {
     setAssessDimKey(key);
     const dim = deal.dimensions.find((d) => d.key === key);
     if (dim) {
@@ -586,10 +594,14 @@ export default function RescuePanel({
             </span>
             <span
               style={pillStyle(
-                (portfolio?.criticalCount ?? 0) + (portfolio?.atRiskCount ?? 0) > 0
+                (portfolio?.criticalCount ?? 0) +
+                  (portfolio?.atRiskCount ?? 0) >
+                  0
                   ? "#FEF2F2"
                   : "#ECFDF5",
-                (portfolio?.criticalCount ?? 0) + (portfolio?.atRiskCount ?? 0) > 0
+                (portfolio?.criticalCount ?? 0) +
+                  (portfolio?.atRiskCount ?? 0) >
+                  0
                   ? "#991B1B"
                   : "#065F46",
               )}
@@ -608,8 +620,9 @@ export default function RescuePanel({
               )}
             >
               Overdue SLAs: {portfolio?.overdueSlaTotal ?? 0} (M:
-              {portfolio?.marvozOverdue ?? 0} · C:{portfolio?.clientOverdue ?? 0}{" "}
-              · B:{portfolio?.buyerOverdue ?? 0})
+              {portfolio?.marvozOverdue ?? 0} · C:
+              {portfolio?.clientOverdue ?? 0} · B:{portfolio?.buyerOverdue ?? 0}
+              )
             </span>
             <span style={pillStyle("#F3F4F6", "#374151")}>
               Outcomes: {portfolio?.outcomesRecordedCount ?? 0}
@@ -705,11 +718,7 @@ export default function RescuePanel({
                   return (
                     <tr
                       key={d.dealId}
-                      style={
-                        isSelected
-                          ? { background: "#F0F5F2" }
-                          : undefined
-                      }
+                      style={isSelected ? { background: "#F0F5F2" } : undefined}
                     >
                       <td>
                         <strong>{d.title}</strong>
@@ -728,9 +737,7 @@ export default function RescuePanel({
                         <span style={pillStyle(bm.bg, bm.fg, bm.border)}>
                           {bm.label} · {d.healthScore}/100
                         </span>
-                        <div className="muted">
-                          {d.coveragePct}% evidence
-                        </div>
+                        <div className="muted">{d.coveragePct}% evidence</div>
                       </td>
                       <td>
                         <span>
@@ -746,7 +753,8 @@ export default function RescuePanel({
                           <>
                             <span>
                               {d.mutualPlan.completedSteps}/
-                              {d.mutualPlan.totalSteps} done ({d.mutualPlan.status})
+                              {d.mutualPlan.totalSteps} done (
+                              {d.mutualPlan.status})
                             </span>
                             <div className="muted">
                               {publishedRooms > 0
@@ -938,7 +946,9 @@ export default function RescuePanel({
                                 padding: "2px 8px",
                                 fontSize: "0.72rem",
                               }}
-                              onClick={() => setNextStepText(step.slice(0, 480))}
+                              onClick={() =>
+                                setNextStepText(step.slice(0, 480))
+                              }
                             >
                               Use as Next Step
                             </button>
@@ -960,7 +970,8 @@ export default function RescuePanel({
                     }}
                   >
                     <div className="muted" style={{ marginBottom: "0.35rem" }}>
-                      AI Recovery Brief ({selectedDeal.recoverySummary.aiModel || "Gemini"} ·{" "}
+                      AI Recovery Brief (
+                      {selectedDeal.recoverySummary.aiModel || "Gemini"} ·{" "}
                       {shortDate(selectedDeal.recoverySummary.aiGeneratedAt)})
                     </div>
                     <div style={{ whiteSpace: "pre-wrap" }}>
@@ -1014,7 +1025,9 @@ export default function RescuePanel({
                       marginTop: "0.6rem",
                     }}
                   >
-                    <label style={{ display: "inline-flex", alignItems: "center" }}>
+                    <label
+                      style={{ display: "inline-flex", alignItems: "center" }}
+                    >
                       <input
                         type="checkbox"
                         checked={nextStepLogAct}
@@ -1042,9 +1055,7 @@ export default function RescuePanel({
                     marginBottom: "0.5rem",
                   }}
                 >
-                  <h3>
-                    Warning Signals ({selectedDeal.signalCounts.total})
-                  </h3>
+                  <h3>Warning Signals ({selectedDeal.signalCounts.total})</h3>
                   <div className="row">
                     <span style={pillStyle("#F3F4F6", "#374151")}>
                       Activity: {selectedDeal.signalCounts.activity}
@@ -1440,22 +1451,22 @@ export default function RescuePanel({
                   style={{ justifyContent: "space-between" }}
                 >
                   <div>
-                    <strong>Approved Business DNA Stages: </strong>
+                    <strong>Approved Client Strategy Stages: </strong>
                     {dna?.available ? (
                       <span>
                         {dna.title} ({dna.stages.join(" → ")})
                       </span>
                     ) : (
                       <span className="muted">
-                        No approved Business DNA stages yet — using default B2B
-                        closing stages.
+                        No approved Client Strategy stages yet — using default
+                        B2B closing stages.
                       </span>
                     )}
                   </div>
                   <div className="row">
                     {!dna?.available && (
                       <button type="button" onClick={() => go("dna")}>
-                        Approve Business DNA
+                        Set up Client Strategy
                       </button>
                     )}
                     <button
@@ -2098,7 +2109,8 @@ export default function RescuePanel({
                                   aria-label={`Resolution for ${blk.title}`}
                                   style={{ marginTop: 0 }}
                                   value={
-                                    blkResolutionDrafts[blk.id] ?? blk.resolution
+                                    blkResolutionDrafts[blk.id] ??
+                                    blk.resolution
                                   }
                                   onChange={(e) =>
                                     setBlkResolutionDrafts((prev) => ({
@@ -2477,9 +2489,7 @@ export default function RescuePanel({
                       <button
                         type="submit"
                         className="primary"
-                        disabled={
-                          busy || !taskTitle.trim() || !taskNote.trim()
-                        }
+                        disabled={busy || !taskTitle.trim() || !taskNote.trim()}
                       >
                         Create Linked Task
                       </button>

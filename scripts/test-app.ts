@@ -778,7 +778,7 @@ export async function testApp() {
     assert.match(homeHtml, /Marvoz\.ai/);
     assert.doesNotMatch(homeHtml, /marvoz\.com/i);
     for (const [entry, expectedTarget] of [
-      ["/admin", "/admin/campaigns"],
+      ["/admin", "/admin/overview"],
       ["/admin?campaigns", "/admin/campaigns"],
       ["/admin?report=test-site", "/admin/prospects?report=test-site"],
     ] as const) {
@@ -790,6 +790,7 @@ export async function testApp() {
       );
     }
     for (const adminRoute of [
+      "/admin/overview",
       "/admin/campaigns",
       "/admin/onboarding",
       "/admin/research",
@@ -957,7 +958,7 @@ export async function testApp() {
 
     // Manager routes resolve cleanly and configuration routes do not exist under /manager/*
     for (const [entry, expectedTarget] of [
-      ["/manager", "/manager/campaigns"],
+      ["/manager", "/manager/overview"],
       ["/manager?campaigns", "/manager/campaigns"],
       ["/manager?report=test-site", "/manager/prospects?report=test-site"],
     ] as const) {
@@ -969,6 +970,7 @@ export async function testApp() {
       );
     }
     for (const managerRoute of [
+      "/manager/overview",
       "/manager/campaigns",
       "/manager/onboarding",
       "/manager/research",

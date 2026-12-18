@@ -27,12 +27,7 @@ import type { AllowedDispatchOp } from "@/lib/gtm/command";
 // ---------------------------------------------------------------------------
 
 type TabKey =
-  | "briefing"
-  | "ai"
-  | "workflows"
-  | "agents"
-  | "approvals"
-  | "analytics";
+  "briefing" | "ai" | "workflows" | "agents" | "approvals" | "analytics";
 
 const VALID_TAB_KEYS: Record<TabKey, true> = {
   briefing: true,
@@ -87,7 +82,7 @@ const OP_OPTIONS: Array<{
   },
   {
     op: "demand:refresh",
-    label: "Refresh Opportunity DNA [Zero-Spend] (demand:refresh)",
+    label: "Refresh Buying Signals (demand:refresh)",
     section: "demand",
     adminOnly: false,
     needsQuery: false,
@@ -181,8 +176,7 @@ function wilson(k: number, n: number): [number, number] {
   const z2 = z * z;
   const denom = 1 + z2 / n;
   const center = (p + z2 / (2 * n)) / denom;
-  const margin =
-    (z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / denom;
+  const margin = (z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / denom;
   return [
     Number(Math.max(0, center - margin).toFixed(4)),
     Number(Math.min(1, center + margin).toFixed(4)),
@@ -195,11 +189,10 @@ function erfApprox(x: number): number {
   const t = 1 / (1 + 0.3275911 * ax);
   const y =
     1 -
-    (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t -
-      0.284496736) *
+    ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) *
       t +
       0.254829592) *
-      t) *
+      t *
       Math.exp(-ax * ax);
   return sign * y;
 }
@@ -210,7 +203,9 @@ function twoPropPValue(k1: number, n1: number, k2: number, n2: number): number {
   const se = Math.sqrt(pooled * (1 - pooled) * (1 / n1 + 1 / n2));
   if (se === 0) return 1;
   const z = Math.abs(k1 / n1 - k2 / n2) / se;
-  return Number(Math.max(0, Math.min(1, 1 - erfApprox(z / Math.SQRT2))).toFixed(4));
+  return Number(
+    Math.max(0, Math.min(1, 1 - erfApprox(z / Math.SQRT2))).toFixed(4),
+  );
 }
 
 function pct(v: number | null): string {
@@ -309,7 +304,9 @@ export default function CommandPanel(props: PanelProps) {
   // AI Command Center state
   const [cmdPrompt, setCmdPrompt] = useState("");
   const [cmdUseAi, setCmdUseAi] = useState(false);
-  const [selectedPlanOps, setSelectedPlanOps] = useState<Record<string, boolean>>({});
+  const [selectedPlanOps, setSelectedPlanOps] = useState<
+    Record<string, boolean>
+  >({});
 
   // Workflow Builder state
   const [wfEditId, setWfEditId] = useState<string | null>(null);
@@ -354,7 +351,13 @@ export default function CommandPanel(props: PanelProps) {
   const [agTitle, setAgTitle] = useState("");
   const [agRoleTitle, setAgRoleTitle] = useState("");
   const [agSpecialty, setAgSpecialty] = useState<
-    "discovery" | "radar" | "engagement" | "sales" | "reporting" | "triage" | "demand"
+    | "discovery"
+    | "radar"
+    | "engagement"
+    | "sales"
+    | "reporting"
+    | "triage"
+    | "demand"
   >("engagement");
   const [agInstructions, setAgInstructions] = useState("");
   const [agOps, setAgOps] = useState<AllowedDispatchOp[]>(["engage:draft"]);
@@ -373,7 +376,9 @@ export default function CommandPanel(props: PanelProps) {
   const [appNote, setAppNote] = useState("");
   const [appOp, setAppOp] = useState<"" | AllowedDispatchOp>("");
   const [appQuery, setAppQuery] = useState("");
-  const [decisionReasons, setDecisionReasons] = useState<Record<string, string>>({});
+  const [decisionReasons, setDecisionReasons] = useState<
+    Record<string, string>
+  >({});
 
   // Experiment Builder & Conclude state
   const [expEditId, setExpEditId] = useState<string | null>(null);
@@ -386,12 +391,26 @@ export default function CommandPanel(props: PanelProps) {
   const [expMinSample, setExpMinSample] = useState(20);
   const [expHypothesis, setExpHypothesis] = useState("");
   const [expVariants, setExpVariants] = useState<EditableVariant[]>([
-    { id: "A", label: "Control (Problem-Led)", guidance: "Lead with observed operational gap." },
-    { id: "B", label: "Challenger (Proof-Led)", guidance: "Lead with concrete customer proof point." },
+    {
+      id: "A",
+      label: "Control (Problem-Led)",
+      guidance: "Lead with observed operational gap.",
+    },
+    {
+      id: "B",
+      label: "Challenger (Proof-Led)",
+      guidance: "Lead with concrete customer proof point.",
+    },
   ]);
-  const [concludeWinner, setConcludeWinner] = useState<Record<string, string>>({});
-  const [concludeNotes, setConcludeNotes] = useState<Record<string, string>>({});
-  const [concludeOverride, setConcludeOverride] = useState<Record<string, boolean>>({});
+  const [concludeWinner, setConcludeWinner] = useState<Record<string, string>>(
+    {},
+  );
+  const [concludeNotes, setConcludeNotes] = useState<Record<string, string>>(
+    {},
+  );
+  const [concludeOverride, setConcludeOverride] = useState<
+    Record<string, boolean>
+  >({});
 
   async function exec(
     action: string,
@@ -405,7 +424,9 @@ export default function CommandPanel(props: PanelProps) {
       return res;
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : "Command action could not be completed.";
+        err instanceof Error
+          ? err.message
+          : "Command action could not be completed.";
       setFeedback({ kind: "error", text: msg });
       return null;
     }
@@ -426,7 +447,10 @@ export default function CommandPanel(props: PanelProps) {
     const today = new Date(nowMs).toISOString().slice(0, 10);
 
     const byKind = new Map<string, Item[]>();
-    const latestScore = new Map<string, { score: number; reasons: string[]; updatedAt: string }>();
+    const latestScore = new Map<
+      string,
+      { score: number; reasons: string[]; updatedAt: string }
+    >();
     const msgsByTarget = new Map<string, Item[]>();
     const signalsByTarget = new Map<string, Item[]>();
     const dealsByTarget = new Map<string, Item[]>();
@@ -453,7 +477,9 @@ export default function CommandPanel(props: PanelProps) {
             latestScore.set(it.targetId, {
               score: s,
               reasons: Array.isArray(it.data.reasons)
-                ? it.data.reasons.filter((r): r is string => typeof r === "string")
+                ? it.data.reasons.filter(
+                    (r): r is string => typeof r === "string",
+                  )
                 : [],
               updatedAt: it.updatedAt,
             });
@@ -532,7 +558,8 @@ export default function CommandPanel(props: PanelProps) {
       const isInternal = asBool(a.data.internal);
       const op = asRec(a.data.operation);
       const opKey = asStr(op.op) as AllowedDispatchOp;
-      const adminOnly = asBool(a.data.adminOnly) || ADMIN_ONLY_MAP[opKey] === true;
+      const adminOnly =
+        asBool(a.data.adminOnly) || ADMIN_ONLY_MAP[opKey] === true;
       const ageDays = Math.floor((nowMs - Date.parse(a.createdAt)) / 86400000);
       const overdue = a.due && a.due.slice(0, 10) < today;
       addAlert({
@@ -554,7 +581,7 @@ export default function CommandPanel(props: PanelProps) {
       (m) => m.status === "received" && !isNonHuman(asStr(m.data.intent)),
     );
     for (const m of humanReceived) {
-      const tMsgs = m.targetId ? msgsByTarget.get(m.targetId) ?? [] : [];
+      const tMsgs = m.targetId ? (msgsByTarget.get(m.targetId) ?? []) : [];
       if (
         tMsgs.some(
           (o) =>
@@ -705,10 +732,10 @@ export default function CommandPanel(props: PanelProps) {
           fingerprint: `demand-review:${dna.id}`,
           priority: conf === "high" ? "P1" : "P2",
           category: "target",
-          title: `Opportunity DNA ready for validation: ${asStr(dna.data.company, dna.title)} (${score}/100)`,
+          title: `Buying signal ready for review: ${asStr(dna.data.company, dna.title)} (${score}/100)`,
           detail: asStr(
             dna.data.next,
-            "Validate or reject Opportunity DNA to create tasks, sales deals, or room briefs.",
+            "Validate or dismiss this buying signal to create tasks, sales deals, or room briefs.",
           ),
           evidence: `Confidence: ${conf} · ${asNum(corr.sourceCount, 0)} source family(ies)`,
           section: "demand",
@@ -727,7 +754,10 @@ export default function CommandPanel(props: PanelProps) {
             priority: daysLeft <= 7 ? "P0" : "P1",
             category: "target",
             title: `Buyer window approaching (${daysLeft}d): ${asStr(cal.title, dna.title)}`,
-            detail: asStr(cal.recommendedPrep, "Begin pre-positioning before buyer deadline."),
+            detail: asStr(
+              cal.recommendedPrep,
+              "Begin pre-positioning before buyer deadline.",
+            ),
             evidence: `Expected ${expDate} · Prep lead ${lead}d`,
             section: "demand",
             targetId: dna.targetId,
@@ -828,7 +858,8 @@ export default function CommandPanel(props: PanelProps) {
       const vStats = [...vMap.values()].map((b) => {
         const units = new Map<string, Item>();
         for (const s of b.sent) {
-          const uk = s.targetId || asStr(s.data.email).trim().toLowerCase() || s.id;
+          const uk =
+            s.targetId || asStr(s.data.email).trim().toLowerCase() || s.id;
           const prev = units.get(uk);
           if (!prev || s.createdAt < prev.createdAt) units.set(uk, s);
         }
@@ -1056,7 +1087,9 @@ export default function CommandPanel(props: PanelProps) {
           replied++;
         }
         if (
-          (meetingsByTarget.get(tid) ?? []).some((m) => m.status !== "cancelled")
+          (meetingsByTarget.get(tid) ?? []).some(
+            (m) => m.status !== "cancelled",
+          )
         ) {
           mtgs++;
         }
@@ -1085,7 +1118,12 @@ export default function CommandPanel(props: PanelProps) {
     >();
     for (const s of sentMessages) {
       const ch = asStr(s.data.channel, "unspecified").toLowerCase();
-      const row = chMap.get(ch) ?? { channel: ch, sent: 0, replies: 0, positive: 0 };
+      const row = chMap.get(ch) ?? {
+        channel: ch,
+        sent: 0,
+        replies: 0,
+        positive: 0,
+      };
       row.sent++;
       const matched = humanReceived.filter(
         (r) =>
@@ -1098,7 +1136,8 @@ export default function CommandPanel(props: PanelProps) {
       );
       if (matched.length > 0) {
         row.replies++;
-        if (matched.some((r) => isPositive(asStr(r.data.intent)))) row.positive++;
+        if (matched.some((r) => isPositive(asStr(r.data.intent))))
+          row.positive++;
       }
       chMap.set(ch, row);
     }
@@ -1184,14 +1223,17 @@ export default function CommandPanel(props: PanelProps) {
         evidence: [
           `Scored >=70: n=${highN}; Scored <70: n=${lowN} (need >=5 in both bands)`,
         ],
-        limitations: "No threshold claim made until minimum sample coverage is met.",
+        limitations:
+          "No threshold claim made until minimum sample coverage is met.",
         section: "discover",
       });
     }
 
     const compCh = channelStats.filter((c) => c.sent >= 5);
     if (compCh.length >= 2) {
-      const sortedCh = [...compCh].sort((a, b) => (b.rate ?? 0) - (a.rate ?? 0));
+      const sortedCh = [...compCh].sort(
+        (a, b) => (b.rate ?? 0) - (a.rate ?? 0),
+      );
       const p = twoPropPValue(
         sortedCh[0].replies,
         sortedCh[0].sent,
@@ -1216,7 +1258,8 @@ export default function CommandPanel(props: PanelProps) {
           `${sortedCh[0].channel}: ${sortedCh[0].replies}/${sortedCh[0].sent} (${pct(sortedCh[0].rate)}, CI ${pct(sortedCh[0].ciLow)}–${pct(sortedCh[0].ciHigh)})`,
           `${sortedCh[1].channel}: ${sortedCh[1].replies}/${sortedCh[1].sent} (${pct(sortedCh[1].rate)}, CI ${pct(sortedCh[1].ciLow)}–${pct(sortedCh[1].ciHigh)})`,
         ],
-        limitations: "Observational unless randomized in an active A/B experiment.",
+        limitations:
+          "Observational unless randomized in an active A/B experiment.",
         section: "engage",
       });
     }
@@ -1228,7 +1271,11 @@ export default function CommandPanel(props: PanelProps) {
         recommendation:
           "Capture approved counter-positioning in Knowledge and reference it in Sales prep.",
         confidence:
-          lostDeals.length >= 10 ? "moderate" : lostDeals.length >= 3 ? "low" : "insufficient_data",
+          lostDeals.length >= 10
+            ? "moderate"
+            : lostDeals.length >= 3
+              ? "low"
+              : "insufficient_data",
         sampleSize: lostDeals.length,
         evidence: topLosses
           .slice(0, 3)
@@ -1250,7 +1297,8 @@ export default function CommandPanel(props: PanelProps) {
           confidence: "high",
           sampleSize: exp.variants.reduce((acc, v) => acc + v.sent, 0),
           evidence: [exp.summary],
-          limitations: "Confirm downstream meeting/deal quality alongside reply rate.",
+          limitations:
+            "Confirm downstream meeting/deal quality alongside reply rate.",
           section: "command",
         });
       }
@@ -1390,7 +1438,7 @@ export default function CommandPanel(props: PanelProps) {
     setWfDesc(asStr(d.description));
     setWfStatus(wf.status === "active" ? "active" : "paused");
     setWfTriggerType(
-      (asStr(trig.type, "score_threshold") as typeof wfTriggerType),
+      asStr(trig.type, "score_threshold") as typeof wfTriggerType,
     );
     setWfInterval(asNum(trig.intervalMinutes, 0));
     setWfSignalKw(asStr(trig.signalKeyword));
@@ -1418,10 +1466,11 @@ export default function CommandPanel(props: PanelProps) {
           return {
             id: asStr(sr.id, uid()),
             kind: asStr(sr.kind, "dispatch") as EditableStep["kind"],
-            op: (asStr(sr.op, "engage:draft") as AllowedDispatchOp),
+            op: asStr(sr.op, "engage:draft") as AllowedDispatchOp,
             queryTemplate: asStr(sr.queryTemplate),
             taskTitle: asStr(sr.taskTitle),
-            taskOwner: asStr(sr.taskOwner, "staff") === "client" ? "client" : "staff",
+            taskOwner:
+              asStr(sr.taskOwner, "staff") === "client" ? "client" : "staff",
             note: asStr(sr.note),
             requireApproval: asBool(sr.requireApproval, false),
           };
@@ -1472,8 +1521,12 @@ export default function CommandPanel(props: PanelProps) {
         type: wfTriggerType,
         intervalMinutes: Number(wfInterval) || 0,
         signalKeyword: wfSignalKw.trim(),
-        ...(wfTriggerType === "score_threshold" ? { minScore: Number(wfMinScore) || 0 } : {}),
-        ...(wfTriggerType === "deal_stalled" ? { stalledDays: Number(wfStalledDays) || 7 } : {}),
+        ...(wfTriggerType === "score_threshold"
+          ? { minScore: Number(wfMinScore) || 0 }
+          : {}),
+        ...(wfTriggerType === "deal_stalled"
+          ? { stalledDays: Number(wfStalledDays) || 7 }
+          : {}),
         intentMatch: wfIntentMatch.trim(),
       },
       gates: wfGates.map((g) => ({
@@ -1489,7 +1542,9 @@ export default function CommandPanel(props: PanelProps) {
       steps: wfSteps.map((s) => ({
         id: s.id,
         kind: s.kind,
-        ...(s.kind === "dispatch" ? { op: s.op, queryTemplate: s.queryTemplate.trim() } : {}),
+        ...(s.kind === "dispatch"
+          ? { op: s.op, queryTemplate: s.queryTemplate.trim() }
+          : {}),
         ...(s.kind !== "dispatch"
           ? { taskTitle: s.taskTitle.trim(), taskOwner: s.taskOwner }
           : {}),
@@ -1529,9 +1584,9 @@ export default function CommandPanel(props: PanelProps) {
 
   function applyDemandRefreshWorkflowPreset() {
     setWfEditId(null);
-    setWfTitle("Zero-Spend Opportunity DNA Auto-Refresh");
+    setWfTitle("Buying Signals Auto-Refresh");
     setWfDesc(
-      "Continuously refreshes Opportunity DNA from live signals, CRM deals/activities, relationship events, and approved Business DNA with zero spend.",
+      "Continuously updates buying signals from live signals, CRM deals, relationships, and approved Client Strategy.",
     );
     setWfStatus("active");
     setWfTriggerType("schedule");
@@ -1547,7 +1602,7 @@ export default function CommandPanel(props: PanelProps) {
         queryTemplate: "",
         taskTitle: "",
         taskOwner: "staff",
-        note: "Refresh Opportunity DNA corroboration, time decay, disconfirmations, and future buyer calendar (zero spend).",
+        note: "Update buying signal confidence scores, timing decay, and future buyer calendar.",
         requireApproval: false,
       },
     ]);
@@ -1558,8 +1613,8 @@ export default function CommandPanel(props: PanelProps) {
   ) {
     setAgEditId(null);
     if (preset === "demand") {
-      setAgTitle("Demand Intelligence Refresher");
-      setAgRoleTitle("Zero-Spend Opportunity DNA Agent");
+      setAgTitle("Buying Signals Refresher");
+      setAgRoleTitle("Buying Signals Agent");
       setAgSpecialty("demand");
       setAgOps(["demand:refresh"]);
       setAgMaxRun(2);
@@ -1568,7 +1623,7 @@ export default function CommandPanel(props: PanelProps) {
       setAgSchedule(720);
       setAgRequireApproval(false);
       setAgInstructions(
-        "Recompute Opportunity DNA corroboration, decay, disconfirmations, and future buyer calendar whenever live signals, CRM, or relationship events change.",
+        "Update buying signal scores, timing decay, disconfirmations, and future buyer calendar whenever live signals, CRM, or relationship events change.",
       );
     } else if (preset === "scorer") {
       setAgTitle("Fit Scoring Analyst");
@@ -1580,7 +1635,9 @@ export default function CommandPanel(props: PanelProps) {
       setAgMinScore(0);
       setAgSchedule(360);
       setAgRequireApproval(false);
-      setAgInstructions("Score unscored targets and rescore targets with fresh signals.");
+      setAgInstructions(
+        "Score unscored targets and rescore targets with fresh signals.",
+      );
     } else if (preset === "drafter") {
       setAgTitle("Outreach Draft Assistant");
       setAgRoleTitle("Engagement Drafting Agent");
@@ -1591,7 +1648,9 @@ export default function CommandPanel(props: PanelProps) {
       setAgMinScore(70);
       setAgSchedule(0);
       setAgRequireApproval(true);
-      setAgInstructions("Queue reviewable outreach drafts for high-fit targets (>=70) and unanswered replies.");
+      setAgInstructions(
+        "Queue reviewable outreach drafts for high-fit targets (>=70) and unanswered replies.",
+      );
     } else if (preset === "prep") {
       setAgTitle("Meeting & Deal Prep Coordinator");
       setAgRoleTitle("Sales Preparation Agent");
@@ -1602,7 +1661,9 @@ export default function CommandPanel(props: PanelProps) {
       setAgMinScore(0);
       setAgSchedule(0);
       setAgRequireApproval(false);
-      setAgInstructions("Prepare call briefs for scheduled meetings and active deals missing proposals.");
+      setAgInstructions(
+        "Prepare call briefs for scheduled meetings and active deals missing proposals.",
+      );
     } else {
       setAgTitle("Discovery & Radar Scout");
       setAgRoleTitle("Admin-Authorized Research Scout");
@@ -1613,7 +1674,10 @@ export default function CommandPanel(props: PanelProps) {
       setAgMinScore(0);
       setAgSchedule(0);
       setAgRequireApproval(true);
-      setAgInstructions(`${campaign.market} ${campaign.offer}`.trim() || "Target ICP accounts and tenders");
+      setAgInstructions(
+        `${campaign.market} ${campaign.offer}`.trim() ||
+          "Target ICP accounts and tenders",
+      );
     }
   }
 
@@ -1625,7 +1689,9 @@ export default function CommandPanel(props: PanelProps) {
     setAgSpecialty(asStr(d.specialty, "triage") as typeof agSpecialty);
     setAgInstructions(asStr(d.instructions));
     const ops = Array.isArray(d.allowedOps)
-      ? d.allowedOps.filter((o): o is AllowedDispatchOp => typeof o === "string")
+      ? d.allowedOps.filter(
+          (o): o is AllowedDispatchOp => typeof o === "string",
+        )
       : ["engage:draft" as AllowedDispatchOp];
     setAgOps(ops.length > 0 ? ops : ["engage:draft"]);
     setAgMaxRun(asNum(d.maxActionsPerRun, 3));
@@ -1639,7 +1705,10 @@ export default function CommandPanel(props: PanelProps) {
   async function handleSaveAgent(e: React.FormEvent) {
     e.preventDefault();
     if (agOps.length === 0) {
-      setFeedback({ kind: "error", text: "Select at least one allowlisted section action." });
+      setFeedback({
+        kind: "error",
+        text: "Select at least one allowlisted section action.",
+      });
       return;
     }
     const res = await exec(
@@ -1768,12 +1837,37 @@ export default function CommandPanel(props: PanelProps) {
 
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {[
-            { label: "Unread Alerts", value: derived.unreadAlerts, target: "briefing" as TabKey },
-            { label: "Pending Approvals", value: derived.pendingApprovals.length, target: "approvals" as TabKey },
-            { label: "Open Tasks", value: derived.openTasks.length, target: "briefing" as TabKey },
-            { label: "Active Workflows", value: derived.workflows.filter((w) => w.status === "active").length, target: "workflows" as TabKey },
-            { label: "Active Agents", value: derived.agents.filter((a) => a.status === "active").length, target: "agents" as TabKey },
-            { label: "Experiments", value: derived.experiments.length, target: "analytics" as TabKey },
+            {
+              label: "Unread Alerts",
+              value: derived.unreadAlerts,
+              target: "briefing" as TabKey,
+            },
+            {
+              label: "Pending Approvals",
+              value: derived.pendingApprovals.length,
+              target: "approvals" as TabKey,
+            },
+            {
+              label: "Open Tasks",
+              value: derived.openTasks.length,
+              target: "briefing" as TabKey,
+            },
+            {
+              label: "Active Workflows",
+              value: derived.workflows.filter((w) => w.status === "active")
+                .length,
+              target: "workflows" as TabKey,
+            },
+            {
+              label: "Active Agents",
+              value: derived.agents.filter((a) => a.status === "active").length,
+              target: "agents" as TabKey,
+            },
+            {
+              label: "Experiments",
+              value: derived.experiments.length,
+              target: "analytics" as TabKey,
+            },
           ].map((kpi) => (
             <button
               key={kpi.label}
@@ -1784,7 +1878,9 @@ export default function CommandPanel(props: PanelProps) {
               <span className="text-[11px] text-[var(--text-muted)]">
                 {kpi.label}
               </span>
-              <span className="text-lg font-bold tabular-nums">{kpi.value}</span>
+              <span className="text-lg font-bold tabular-nums">
+                {kpi.value}
+              </span>
             </button>
           ))}
         </div>
@@ -1792,12 +1888,44 @@ export default function CommandPanel(props: PanelProps) {
         <div className="row mt-3 border-t border-[var(--border)] pt-3">
           {(
             [
-              { key: "briefing", label: "Daily Briefing", icon: Activity, badge: derived.unreadAlerts },
-              { key: "ai", label: "AI Command Center", icon: Sparkles, badge: derived.plans.filter((p) => p.status === "pending_review").length },
-              { key: "workflows", label: "Visual Workflows", icon: GitBranch, badge: derived.workflows.length },
-              { key: "agents", label: "Agent Workforce", icon: Bot, badge: derived.agents.length },
-              { key: "approvals", label: "Human Approvals", icon: CheckCircle2, badge: derived.pendingApprovals.length },
-              { key: "analytics", label: "Experiments & Optimization", icon: FlaskConical, badge: derived.experiments.length },
+              {
+                key: "briefing",
+                label: "Daily Briefing",
+                icon: Activity,
+                badge: derived.unreadAlerts,
+              },
+              {
+                key: "ai",
+                label: "AI Command Center",
+                icon: Sparkles,
+                badge: derived.plans.filter(
+                  (p) => p.status === "pending_review",
+                ).length,
+              },
+              {
+                key: "workflows",
+                label: "Visual Workflows",
+                icon: GitBranch,
+                badge: derived.workflows.length,
+              },
+              {
+                key: "agents",
+                label: "Agent Workforce",
+                icon: Bot,
+                badge: derived.agents.length,
+              },
+              {
+                key: "approvals",
+                label: "Human Approvals",
+                icon: CheckCircle2,
+                badge: derived.pendingApprovals.length,
+              },
+              {
+                key: "analytics",
+                label: "Experiments & Optimization",
+                icon: FlaskConical,
+                badge: derived.experiments.length,
+              },
             ] as const
           ).map((t) => {
             const Icon = t.icon;
@@ -1943,7 +2071,10 @@ export default function CommandPanel(props: PanelProps) {
                             onClick={() =>
                               void exec(
                                 "complete_task",
-                                { id: a.itemId, outcome: "Completed from briefing" },
+                                {
+                                  id: a.itemId,
+                                  outcome: "Completed from briefing",
+                                },
                                 "Task marked done.",
                               )
                             }
@@ -2008,7 +2139,11 @@ export default function CommandPanel(props: PanelProps) {
           <section className="panel">
             <h3>Open Tasks & Quick Follow-Up</h3>
             <p className="muted">
-              Create tracked staff tasks{service.mode === "assisted" ? " or assisted client tasks" : " (managed clients only approve/reject explicit requests)"}.
+              Create tracked staff tasks
+              {service.mode === "assisted"
+                ? " or assisted client tasks"
+                : " (managed clients only approve/reject explicit requests)"}
+              .
             </p>
             <form
               className="mt-3 space-y-3"
@@ -2064,7 +2199,9 @@ export default function CommandPanel(props: PanelProps) {
                   <select
                     value={service.mode === "managed" ? "staff" : taskOwner}
                     onChange={(e) =>
-                      setTaskOwner(e.target.value === "client" ? "client" : "staff")
+                      setTaskOwner(
+                        e.target.value === "client" ? "client" : "staff",
+                      )
                     }
                     disabled={service.mode === "managed"}
                   >
@@ -2091,7 +2228,11 @@ export default function CommandPanel(props: PanelProps) {
                   placeholder="Context or deliverable details"
                 />
               </label>
-              <button type="submit" className="primary" disabled={busy || taskTitle.trim().length < 2}>
+              <button
+                type="submit"
+                className="primary"
+                disabled={busy || taskTitle.trim().length < 2}
+              >
                 Add Task
               </button>
             </form>
@@ -2114,7 +2255,9 @@ export default function CommandPanel(props: PanelProps) {
                         <td>
                           <strong>{t.title}</strong>
                           {asStr(t.data.note) && (
-                            <div className="muted text-xs">{asStr(t.data.note)}</div>
+                            <div className="muted text-xs">
+                              {asStr(t.data.note)}
+                            </div>
                           )}
                         </td>
                         <td>{asStr(t.data.owner, "staff")}</td>
@@ -2218,7 +2361,8 @@ export default function CommandPanel(props: PanelProps) {
                   />
                   <span>
                     Use Gemini AI parser with approved knowledge context{" "}
-                    {!isAdmin && "(Admin only — deterministic local planner active)"}
+                    {!isAdmin &&
+                      "(Admin only — deterministic local planner active)"}
                   </span>
                 </label>
 
@@ -2288,7 +2432,8 @@ export default function CommandPanel(props: PanelProps) {
                           </div>
                           <p className="muted mt-1 text-xs">
                             {asStr(plan.data.summary)} · Requested by{" "}
-                            {asStr(plan.data.requestedBy)} ({shortTime(plan.createdAt)})
+                            {asStr(plan.data.requestedBy)} (
+                            {shortTime(plan.createdAt)})
                           </p>
                         </div>
 
@@ -2366,7 +2511,8 @@ export default function CommandPanel(props: PanelProps) {
                                       onChange={(e) =>
                                         setSelectedPlanOps((prev) => ({
                                           ...prev,
-                                          [`${plan.id}:${oid}`]: e.target.checked,
+                                          [`${plan.id}:${oid}`]:
+                                            e.target.checked,
                                         }))
                                       }
                                     />
@@ -2391,7 +2537,9 @@ export default function CommandPanel(props: PanelProps) {
                                       {asStr(o.resultSummary)
                                         ? ` · ${asStr(o.resultSummary)}`
                                         : ""}
-                                      {asStr(o.error) ? ` · Error: ${asStr(o.error)}` : ""}
+                                      {asStr(o.error)
+                                        ? ` · Error: ${asStr(o.error)}`
+                                        : ""}
                                     </div>
                                   </div>
                                 </div>
@@ -2567,7 +2715,9 @@ export default function CommandPanel(props: PanelProps) {
                                 {
                                   id: wf.id,
                                   status:
-                                    wf.status === "active" ? "paused" : "active",
+                                    wf.status === "active"
+                                      ? "paused"
+                                      : "active",
                                 },
                                 `Workflow ${wf.status === "active" ? "paused" : "activated"}.`,
                               )
@@ -2589,7 +2739,9 @@ export default function CommandPanel(props: PanelProps) {
                                 )
                               }
                             >
-                              {adminAuth ? "Revoke Admin Auth" : "Authorize (Admin)"}
+                              {adminAuth
+                                ? "Revoke Admin Auth"
+                                : "Authorize (Admin)"}
                             </button>
                           )}
                           <button
@@ -2633,7 +2785,10 @@ export default function CommandPanel(props: PanelProps) {
                         </div>
 
                         {gates.map((g, gi) => (
-                          <div key={asStr(g.id, String(gi))} className="flex items-center gap-2">
+                          <div
+                            key={asStr(g.id, String(gi))}
+                            className="flex items-center gap-2"
+                          >
                             <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                             <div className="rounded-lg border border-amber-300 bg-amber-50/60 px-2.5 py-1.5">
                               <div className="text-[10px] font-bold uppercase text-amber-900">
@@ -2648,12 +2803,17 @@ export default function CommandPanel(props: PanelProps) {
                         ))}
 
                         {steps.map((s, si) => (
-                          <div key={asStr(s.id, String(si))} className="flex items-center gap-2">
+                          <div
+                            key={asStr(s.id, String(si))}
+                            className="flex items-center gap-2"
+                          >
                             <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                             <div className="rounded-lg border border-[var(--border)] bg-white px-2.5 py-1.5">
                               <div className="text-[10px] font-bold uppercase text-[var(--text-muted)]">
                                 Step {si + 1}
-                                {asBool(s.requireApproval) ? " · Approval Gate" : ""}
+                                {asBool(s.requireApproval)
+                                  ? " · Approval Gate"
+                                  : ""}
                               </div>
                               <div className="font-medium">
                                 {asStr(s.kind) === "dispatch"
@@ -2674,10 +2834,7 @@ export default function CommandPanel(props: PanelProps) {
           <section className="panel">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3>{wfEditId ? "Edit Workflow" : "Create Visual Workflow"}</h3>
-              <button
-                type="button"
-                onClick={applyDemandRefreshWorkflowPreset}
-              >
+              <button type="button" onClick={applyDemandRefreshWorkflowPreset}>
                 Load Zero-Spend Demand Refresh Preset
               </button>
             </div>
@@ -2725,7 +2882,9 @@ export default function CommandPanel(props: PanelProps) {
                   <select
                     value={wfStatus}
                     onChange={(e) =>
-                      setWfStatus(e.target.value === "active" ? "active" : "paused")
+                      setWfStatus(
+                        e.target.value === "active" ? "active" : "paused",
+                      )
                     }
                   >
                     <option value="paused">Paused</option>
@@ -2839,7 +2998,11 @@ export default function CommandPanel(props: PanelProps) {
                           setWfGates((prev) =>
                             prev.map((row, i) =>
                               i === idx
-                                ? { ...row, type: e.target.value as EditableGate["type"] }
+                                ? {
+                                    ...row,
+                                    type: e.target
+                                      .value as EditableGate["type"],
+                                  }
                                 : row,
                             ),
                           )
@@ -2848,9 +3011,15 @@ export default function CommandPanel(props: PanelProps) {
                         <option value="score_gte">Score &gt;=</option>
                         <option value="score_lte">Score &lt;=</option>
                         <option value="has_signal">Has Signal (keyword)</option>
-                        <option value="no_recent_message">No Message in N Days</option>
-                        <option value="has_approved_knowledge">Has Approved Knowledge</option>
-                        <option value="target_review_in">Target Review In</option>
+                        <option value="no_recent_message">
+                          No Message in N Days
+                        </option>
+                        <option value="has_approved_knowledge">
+                          Has Approved Knowledge
+                        </option>
+                        <option value="target_review_in">
+                          Target Review In
+                        </option>
                         <option value="deal_stage_in">Deal Stage In</option>
                       </select>
                       <input
@@ -2858,7 +3027,9 @@ export default function CommandPanel(props: PanelProps) {
                         onChange={(e) =>
                           setWfGates((prev) =>
                             prev.map((row, i) =>
-                              i === idx ? { ...row, value: e.target.value } : row,
+                              i === idx
+                                ? { ...row, value: e.target.value }
+                                : row,
                             ),
                           )
                         }
@@ -2923,16 +3094,21 @@ export default function CommandPanel(props: PanelProps) {
                                   i === idx
                                     ? {
                                         ...row,
-                                        kind: e.target.value as EditableStep["kind"],
+                                        kind: e.target
+                                          .value as EditableStep["kind"],
                                       }
                                     : row,
                                 ),
                               )
                             }
                           >
-                            <option value="dispatch">Dispatch Section Action</option>
+                            <option value="dispatch">
+                              Dispatch Section Action
+                            </option>
                             <option value="create_task">Create Task</option>
-                            <option value="request_approval">Request Approval</option>
+                            <option value="request_approval">
+                              Request Approval
+                            </option>
                           </select>
                         </label>
 
@@ -2947,7 +3123,8 @@ export default function CommandPanel(props: PanelProps) {
                                     i === idx
                                       ? {
                                           ...row,
-                                          op: e.target.value as AllowedDispatchOp,
+                                          op: e.target
+                                            .value as AllowedDispatchOp,
                                         }
                                       : row,
                                   ),
@@ -2981,7 +3158,8 @@ export default function CommandPanel(props: PanelProps) {
                         )}
 
                         {s.kind === "dispatch" &&
-                          (s.op === "discover:search" || s.op === "radar:search") && (
+                          (s.op === "discover:search" ||
+                            s.op === "radar:search") && (
                             <label>
                               Query template
                               <input
@@ -2990,7 +3168,10 @@ export default function CommandPanel(props: PanelProps) {
                                   setWfSteps((prev) =>
                                     prev.map((row, i) =>
                                       i === idx
-                                        ? { ...row, queryTemplate: e.target.value }
+                                        ? {
+                                            ...row,
+                                            queryTemplate: e.target.value,
+                                          }
                                         : row,
                                     ),
                                   )
@@ -3004,7 +3185,11 @@ export default function CommandPanel(props: PanelProps) {
                           <label>
                             Task owner
                             <select
-                              value={service.mode === "managed" ? "staff" : s.taskOwner}
+                              value={
+                                service.mode === "managed"
+                                  ? "staff"
+                                  : s.taskOwner
+                              }
                               disabled={service.mode === "managed"}
                               onChange={(e) =>
                                 setWfSteps((prev) =>
@@ -3024,7 +3209,9 @@ export default function CommandPanel(props: PanelProps) {
                             >
                               <option value="staff">Staff</option>
                               {service.mode === "assisted" && (
-                                <option value="client">Client (Assisted)</option>
+                                <option value="client">
+                                  Client (Assisted)
+                                </option>
                               )}
                             </select>
                           </label>
@@ -3040,7 +3227,10 @@ export default function CommandPanel(props: PanelProps) {
                               setWfSteps((prev) =>
                                 prev.map((row, i) =>
                                   i === idx
-                                    ? { ...row, requireApproval: e.target.checked }
+                                    ? {
+                                        ...row,
+                                        requireApproval: e.target.checked,
+                                      }
                                     : row,
                                 ),
                               )
@@ -3052,7 +3242,9 @@ export default function CommandPanel(props: PanelProps) {
                           <button
                             type="button"
                             onClick={() =>
-                              setWfSteps((prev) => prev.filter((_, i) => i !== idx))
+                              setWfSteps((prev) =>
+                                prev.filter((_, i) => i !== idx),
+                              )
                             }
                           >
                             Remove Step
@@ -3161,9 +3353,13 @@ export default function CommandPanel(props: PanelProps) {
                 {derived.agents.map((ag) => {
                   const d = asRec(ag.data);
                   const ops = Array.isArray(d.allowedOps)
-                    ? d.allowedOps.filter((o): o is AllowedDispatchOp => typeof o === "string")
+                    ? d.allowedOps.filter(
+                        (o): o is AllowedDispatchOp => typeof o === "string",
+                      )
                     : [];
-                  const hasAdminOp = ops.some((o) => ADMIN_ONLY_MAP[o] === true);
+                  const hasAdminOp = ops.some(
+                    (o) => ADMIN_ONLY_MAP[o] === true,
+                  );
                   const adminAuth = asBool(d.adminAuthorized);
                   const maxDay = asNum(d.maxActionsPerDay, 10);
                   const todayCount = asNum(d.actionsToday, 0);
@@ -3188,7 +3384,8 @@ export default function CommandPanel(props: PanelProps) {
                             <strong className="text-sm">{ag.title}</strong>
                           </div>
                           <div className="muted text-xs">
-                            {asStr(d.roleTitle)} · Specialty: {asStr(d.specialty)}
+                            {asStr(d.roleTitle)} · Specialty:{" "}
+                            {asStr(d.specialty)}
                           </div>
                         </div>
                         <span className="rounded bg-[var(--bg)] px-2 py-1 text-[11px] font-semibold tabular-nums">
@@ -3218,7 +3415,9 @@ export default function CommandPanel(props: PanelProps) {
                                 : "bg-amber-100 text-amber-900"
                             }`}
                           >
-                            {adminAuth ? "Admin Authorized" : "Needs Admin Auth"}
+                            {adminAuth
+                              ? "Admin Authorized"
+                              : "Needs Admin Auth"}
                           </span>
                         )}
                       </div>
@@ -3262,7 +3461,8 @@ export default function CommandPanel(props: PanelProps) {
                               "toggle_agent",
                               {
                                 id: ag.id,
-                                status: ag.status === "active" ? "paused" : "active",
+                                status:
+                                  ag.status === "active" ? "paused" : "active",
                               },
                               `Agent ${ag.status === "active" ? "paused" : "activated"}.`,
                             )
@@ -3298,7 +3498,11 @@ export default function CommandPanel(props: PanelProps) {
                           type="button"
                           disabled={busy || (adminAuth && !isAdmin)}
                           onClick={() =>
-                            void exec("delete_agent", { id: ag.id }, "Agent deleted.")
+                            void exec(
+                              "delete_agent",
+                              { id: ag.id },
+                              "Agent deleted.",
+                            )
                           }
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -3313,23 +3517,37 @@ export default function CommandPanel(props: PanelProps) {
 
           <section className="panel">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3>{agEditId ? "Edit Bounded Agent" : "Configure Bounded Agent"}</h3>
+              <h3>
+                {agEditId ? "Edit Bounded Agent" : "Configure Bounded Agent"}
+              </h3>
               <div className="row">
                 <span className="muted text-xs">Prefill charter:</span>
-                <button type="button" onClick={() => applyAgentPreset("scorer")}>
+                <button
+                  type="button"
+                  onClick={() => applyAgentPreset("scorer")}
+                >
                   Scoring Analyst
                 </button>
-                <button type="button" onClick={() => applyAgentPreset("drafter")}>
+                <button
+                  type="button"
+                  onClick={() => applyAgentPreset("drafter")}
+                >
                   Outreach Drafter
                 </button>
                 <button type="button" onClick={() => applyAgentPreset("prep")}>
                   Meeting Prep
                 </button>
-                <button type="button" onClick={() => applyAgentPreset("demand")}>
+                <button
+                  type="button"
+                  onClick={() => applyAgentPreset("demand")}
+                >
                   Demand Refresher (Zero-Spend)
                 </button>
                 {isAdmin && (
-                  <button type="button" onClick={() => applyAgentPreset("scout")}>
+                  <button
+                    type="button"
+                    onClick={() => applyAgentPreset("scout")}
+                  >
                     Discovery/Radar Scout (Admin)
                   </button>
                 )}
@@ -3382,7 +3600,9 @@ export default function CommandPanel(props: PanelProps) {
                   <select
                     value={agStatus}
                     onChange={(e) =>
-                      setAgStatus(e.target.value === "active" ? "active" : "paused")
+                      setAgStatus(
+                        e.target.value === "active" ? "active" : "paused",
+                      )
                     }
                   >
                     <option value="paused">Paused</option>
@@ -3488,7 +3708,11 @@ export default function CommandPanel(props: PanelProps) {
                 <button
                   type="submit"
                   className="primary"
-                  disabled={busy || agTitle.trim().length < 2 || agRoleTitle.trim().length < 2}
+                  disabled={
+                    busy ||
+                    agTitle.trim().length < 2 ||
+                    agRoleTitle.trim().length < 2
+                  }
                 >
                   {agEditId ? "Update Agent" : "Save Bounded Agent"}
                 </button>
@@ -3566,21 +3790,28 @@ export default function CommandPanel(props: PanelProps) {
                         )}
                         {app.targetId && (
                           <span className="muted text-xs">
-                            Target: {targetById.get(app.targetId)?.company ?? app.targetId}
+                            Target:{" "}
+                            {targetById.get(app.targetId)?.company ??
+                              app.targetId}
                           </span>
                         )}
                       </div>
                       <p className="mt-1 text-xs">{asStr(app.data.note)}</p>
                       <p className="muted mt-0.5 text-[11px]">
-                        Source: {asStr(app.data.source, isInternal ? "manual" : "delivery/portal")} · Requested by{" "}
-                        {asStr(app.data.requestedBy, "staff")} ·{" "}
+                        Source:{" "}
+                        {asStr(
+                          app.data.source,
+                          isInternal ? "manual" : "delivery/portal",
+                        )}{" "}
+                        · Requested by {asStr(app.data.requestedBy, "staff")} ·{" "}
                         {shortTime(app.createdAt)}
                       </p>
 
                       {!isInternal ? (
                         <div className="mt-2.5 row">
                           <span className="muted text-xs">
-                            Client-facing approval — manage via Delivery or client portal.
+                            Client-facing approval — manage via Delivery or
+                            client portal.
                           </span>
                           <button type="button" onClick={() => go("delivery")}>
                             Open Delivery
@@ -3617,7 +3848,9 @@ export default function CommandPanel(props: PanelProps) {
                                 )
                               }
                             >
-                              {canApprove ? "Approve & Execute" : "Admin Required"}
+                              {canApprove
+                                ? "Approve & Execute"
+                                : "Admin Required"}
                             </button>
                           ) : (
                             <button
@@ -3674,7 +3907,9 @@ export default function CommandPanel(props: PanelProps) {
               onSubmit={(e) => {
                 e.preventDefault();
                 const opMeta = OP_OPTIONS.find((o) => o.op === appOp);
-                let operation: { op: AllowedDispatchOp; payload: Record<string, unknown> } | undefined;
+                let operation:
+                  | { op: AllowedDispatchOp; payload: Record<string, unknown> }
+                  | undefined;
                 if (appOp && opMeta) {
                   operation = {
                     op: appOp,
@@ -3782,7 +4017,11 @@ export default function CommandPanel(props: PanelProps) {
               <button
                 type="submit"
                 className="primary"
-                disabled={busy || appTitle.trim().length < 2 || appNote.trim().length < 2}
+                disabled={
+                  busy ||
+                  appTitle.trim().length < 2 ||
+                  appNote.trim().length < 2
+                }
               >
                 Submit Approval Request
               </button>
@@ -3871,7 +4110,8 @@ export default function CommandPanel(props: PanelProps) {
                             id: {exp.key}
                           </code>
                           <span className="muted text-xs">
-                            Metric: {exp.metric} · Min n/variant: {exp.minSample}
+                            Metric: {exp.metric} · Min n/variant:{" "}
+                            {exp.minSample}
                           </span>
                         </div>
                         {exp.hypothesis && (
@@ -3959,12 +4199,16 @@ export default function CommandPanel(props: PanelProps) {
                               <td>
                                 <strong>{v.id}</strong> — {v.label}
                                 {v.guidance && (
-                                  <div className="muted text-[11px]">{v.guidance}</div>
+                                  <div className="muted text-[11px]">
+                                    {v.guidance}
+                                  </div>
                                 )}
                               </td>
                               <td className="tabular-nums">{v.sent}</td>
                               <td className="tabular-nums">{v.replies}</td>
-                              <td className="tabular-nums">{v.positiveReplies}</td>
+                              <td className="tabular-nums">
+                                {v.positiveReplies}
+                              </td>
                               <td className="tabular-nums">{v.meetings}</td>
                               <td className="font-semibold tabular-nums">
                                 {pct(v.rate)}
@@ -3986,7 +4230,7 @@ export default function CommandPanel(props: PanelProps) {
                           value={
                             concludeWinner[exp.id] ??
                             (exp.verdict === "significant_winner"
-                              ? exp.leadingVariantId ?? ""
+                              ? (exp.leadingVariantId ?? "")
                               : "")
                           }
                           onChange={(e) =>
@@ -4040,10 +4284,11 @@ export default function CommandPanel(props: PanelProps) {
                                 winner:
                                   concludeWinner[exp.id] ??
                                   (exp.verdict === "significant_winner"
-                                    ? exp.leadingVariantId ?? ""
+                                    ? (exp.leadingVariantId ?? "")
                                     : ""),
                                 notes: (concludeNotes[exp.id] ?? "").trim(),
-                                manualOverride: concludeOverride[exp.id] ?? false,
+                                manualOverride:
+                                  concludeOverride[exp.id] ?? false,
                               },
                               "Experiment concluded.",
                             )
@@ -4060,7 +4305,9 @@ export default function CommandPanel(props: PanelProps) {
 
             <details className="mt-4" open={expEditId !== null}>
               <summary>
-                {expEditId ? "Edit A/B Experiment" : "Create New A/B Experiment"}
+                {expEditId
+                  ? "Edit A/B Experiment"
+                  : "Create New A/B Experiment"}
               </summary>
               <form className="mt-3 space-y-3" onSubmit={handleSaveExperiment}>
                 <div className="fields">
@@ -4099,7 +4346,9 @@ export default function CommandPanel(props: PanelProps) {
                       }
                     >
                       <option value="reply_rate">Human Reply Rate</option>
-                      <option value="positive_intent_rate">Positive Intent Rate</option>
+                      <option value="positive_intent_rate">
+                        Positive Intent Rate
+                      </option>
                       <option value="meeting_rate">Meeting / Deal Rate</option>
                     </select>
                   </label>
@@ -4137,7 +4386,9 @@ export default function CommandPanel(props: PanelProps) {
                           onChange={(e) =>
                             setExpVariants((prev) =>
                               prev.map((row, i) =>
-                                i === idx ? { ...row, id: e.target.value } : row,
+                                i === idx
+                                  ? { ...row, id: e.target.value }
+                                  : row,
                               ),
                             )
                           }
@@ -4151,7 +4402,9 @@ export default function CommandPanel(props: PanelProps) {
                           onChange={(e) =>
                             setExpVariants((prev) =>
                               prev.map((row, i) =>
-                                i === idx ? { ...row, label: e.target.value } : row,
+                                i === idx
+                                  ? { ...row, label: e.target.value }
+                                  : row,
                               ),
                             )
                           }
@@ -4180,7 +4433,11 @@ export default function CommandPanel(props: PanelProps) {
                   <button
                     type="submit"
                     className="primary"
-                    disabled={busy || expTitle.trim().length < 2 || expHypothesis.trim().length < 3}
+                    disabled={
+                      busy ||
+                      expTitle.trim().length < 2 ||
+                      expHypothesis.trim().length < 3
+                    }
                   >
                     {expEditId ? "Update Experiment" : "Create Experiment"}
                   </button>
@@ -4208,10 +4465,9 @@ export default function CommandPanel(props: PanelProps) {
               <h2>Historical Optimization & Evidence-Backed Recommendations</h2>
             </div>
             <p className="muted">
-              Every insight cites exact observed sample sizes, Wilson
-              confidence intervals, and explicit limitations. When sample size
-              is insufficient, the engine abstains rather than fabricating
-              claims.
+              Every insight cites exact observed sample sizes, Wilson confidence
+              intervals, and explicit limitations. When sample size is
+              insufficient, the engine abstains rather than fabricating claims.
             </p>
 
             <div className="mt-3 space-y-2.5">
@@ -4337,8 +4593,8 @@ export default function CommandPanel(props: PanelProps) {
             <p className="muted">
               Active targets ranked by observed readiness evidence (fit score,
               14-day signals, positive replies, meetings, deal stage). Empirical
-              reply probability is only shown when historical cohort size n &gt;=
-              10.
+              reply probability is only shown when historical cohort size n
+              &gt;= 10.
             </p>
             {derived.predictions.length === 0 ? (
               <p className="muted mt-2">No active open targets to rank.</p>

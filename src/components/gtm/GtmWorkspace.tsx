@@ -31,7 +31,6 @@ import {
   type GtmWorkspaceData,
   type PanelProps,
   type SectionKey,
-  type WorkspaceId,
 } from "@/lib/gtm/model";
 
 function PanelLoading({ label = "Loading module…" }: { label?: string }) {
@@ -100,21 +99,15 @@ const SectionPanels: Record<SectionKey, ComponentType<PanelProps>> = {
 };
 
 const COMMAND_TABS: ReadonlyArray<{ key: string; label: string }> = [
-  { key: "briefing", label: "Briefing" },
-  { key: "ai", label: "AI Command" },
+  { key: "briefing", label: "Daily Briefing" },
+  { key: "ai", label: "AI Chat" },
   { key: "workflows", label: "Workflows" },
-  { key: "agents", label: "Agents" },
+  { key: "agents", label: "AI Agents" },
   { key: "approvals", label: "Approvals" },
   { key: "analytics", label: "Analytics" },
 ];
 
 const VALID_COMMAND_TABS = new Set(COMMAND_TABS.map((t) => t.key));
-
-const WORKSPACE_LABELS: ReadonlyArray<{ id: WorkspaceId; label: string }> = [
-  { id: "business", label: "Marvoz Business" },
-  { id: "operations", label: "Client Operations" },
-  { id: "platform", label: "Platform Management" },
-];
 
 type ErrorBoundaryProps = {
   children: ReactNode;
@@ -236,7 +229,9 @@ export function GtmWorkspace() {
       params.set("section", nextSection);
       if (nextSection === "command") {
         const nextTab =
-          options?.tab !== undefined ? options.tab : activeCommandTabRef.current;
+          options?.tab !== undefined
+            ? options.tab
+            : activeCommandTabRef.current;
         if (nextTab && VALID_COMMAND_TABS.has(nextTab)) {
           params.set("tab", nextTab);
         }
@@ -297,7 +292,7 @@ export function GtmWorkspace() {
         ) {
           if (requestedSection && isAgencyOnlySection(requestedSection)) {
             setNotice(
-              "That Marvoz Business module requires administrator or Growth Lab access. Opened Client Operations.",
+              "That Our Agency section requires administrator or agency access. Opened Client Work.",
             );
             activeSectionRef.current = OPERATIONAL_DEFAULT_SECTION;
             return loadWorkspace("", {
@@ -318,8 +313,7 @@ export function GtmWorkspace() {
         }
 
         const body = (await res.json().catch(() => null)) as
-          | (GtmWorkspaceData & { error?: string })
-          | null;
+          (GtmWorkspaceData & { error?: string }) | null;
 
         if (controller.signal.aborted || seq !== loadSeqRef.current) {
           return false;
@@ -356,13 +350,12 @@ export function GtmWorkspace() {
         });
 
         let finalSection = activeSectionRef.current;
-        const resolvedHasLabAccess =
-          role === "admin" || Boolean(resolvedLabId);
+        const resolvedHasLabAccess = role === "admin" || Boolean(resolvedLabId);
         if (!canAccessSection(finalSection, role, resolvedHasLabAccess)) {
           finalSection = OPERATIONAL_DEFAULT_SECTION;
           activeSectionRef.current = finalSection;
           setNotice(
-            "That Marvoz Business module requires administrator or Growth Lab access. Opened Client Operations.",
+            "That Our Agency section requires administrator or agency access. Opened Client Work.",
           );
         }
         syncQuery(finalSection, resolvedClientId);
@@ -403,7 +396,7 @@ export function GtmWorkspace() {
         !canAccessSection(rawSection, role, role === "admin" || Boolean(labId))
       ) {
         setNotice(
-          "That Marvoz Business module requires administrator or Growth Lab access. Opened Client Operations.",
+          "That Our Agency section requires administrator or agency access. Opened Client Work.",
         );
         syncQuery(OPERATIONAL_DEFAULT_SECTION, urlClientId);
         return;
@@ -581,47 +574,6 @@ export function GtmWorkspace() {
     [role, selectedClientId, syncQuery],
   );
 
-  const handleWorkspaceSwitch = useCallback(
-    (wsId: WorkspaceId) => {
-      setError("");
-      setNotice("");
-      const labId = knownLabIdRef.current;
-      const currentHasLab = role === "admin" || Boolean(labId);
-
-      if (wsId === "business") {
-        const targetSection: SectionKey =
-          role === "admin"
-            ? "founder"
-            : currentHasLab
-              ? "acquisition"
-              : "proof";
-        go(targetSection);
-        return;
-      }
-
-      const targetSection: SectionKey =
-        wsId === "platform" ? "command" : OPERATIONAL_DEFAULT_SECTION;
-      const currentClient =
-        activeClientRef.current || loadedClientRef.current || selectedClientId;
-      const shouldLeaveAutoLab =
-        Boolean(labId) &&
-        currentClient === labId &&
-        !explicitLabSelectionRef.current;
-      const nextClient = shouldLeaveAutoLab
-        ? pickNonLabClientId() || currentClient
-        : currentClient;
-
-      activeSectionRef.current = targetSection;
-      activeClientRef.current = nextClient;
-      setSelectedClientId(nextClient);
-      syncQuery(targetSection, nextClient, {
-        push: true,
-        tab: wsId === "platform" ? "ai" : undefined,
-      });
-    },
-    [go, pickNonLabClientId, role, selectedClientId, syncQuery],
-  );
-
   const handleSectionButtonClick = useCallback(
     (section: GtmSectionMeta) => {
       const labId = knownLabIdRef.current;
@@ -731,7 +683,6 @@ export function GtmWorkspace() {
   );
 
   const sectionMeta = getSectionMeta(activeSection);
-  const activeWorkspace = sectionMeta.workspace;
   const ActivePanel = SectionPanels[activeSection];
   const context = data?.context ?? null;
   const clients = data?.clients ?? [];
@@ -746,72 +697,88 @@ export function GtmWorkspace() {
     : selectedClientId || context?.campaign.id || null;
   const isClientTransitioning = Boolean(
     !context ||
-      (isAgencySection && (!knownLabId || context.campaign.id !== knownLabId)) ||
-      (selectedClientId && context.campaign.id !== selectedClientId) ||
-      (expectedClientId && context.campaign.id !== expectedClientId),
+    (isAgencySection && (!knownLabId || context.campaign.id !== knownLabId)) ||
+    (selectedClientId && context.campaign.id !== selectedClientId) ||
+    (expectedClientId && context.campaign.id !== expectedClientId),
   );
   const busy = actionBusy || switching || isClientTransitioning;
 
-  const accessibleWorkspaceSections = useMemo(
+  const stageSections = useMemo(
     () =>
       GTM_SECTIONS.filter(
         (s) =>
-          s.workspace === activeWorkspace &&
+          s.group === sectionMeta.group &&
           canAccessSection(s.key, role, hasLabAccess),
       ),
-    [activeWorkspace, role, hasLabAccess],
+    [sectionMeta.group, role, hasLabAccess],
   );
 
-  const groupedWorkspaceSections = useMemo(() => {
-    const groups: Array<{ name: string; items: GtmSectionMeta[] }> = [];
-    for (const sec of accessibleWorkspaceSections) {
-      let bucket = groups.find((g) => g.name === sec.group);
-      if (!bucket) {
-        bucket = { name: sec.group, items: [] };
-        groups.push(bucket);
+  const selectableClients = useMemo(() => {
+    const nonLab = clients.filter((c) => !knownLabId || c.id !== knownLabId);
+    if (activeSection === "proof") {
+      const labEntry = clients.find((c) => knownLabId && c.id === knownLabId);
+      if (labEntry) {
+        return [...nonLab, { ...labEntry, name: "Marvoz Agency" }];
       }
-      bucket.items.push(sec);
+      return nonLab;
     }
-    return groups;
-  }, [accessibleWorkspaceSections]);
+    if (nonLab.length > 0) return nonLab;
+    return clients.map((c) =>
+      knownLabId && c.id === knownLabId ? { ...c, name: "Marvoz Agency" } : c,
+    );
+  }, [clients, knownLabId, activeSection]);
 
   return (
     <div className="gtm">
       <div className="panel">
         <div className="row justify-between gap-3">
-          <div className="row min-w-0 flex-1 gap-3">
-            {clients.length > 0 && (
-              <label className="gtm-client-picker">
-                {isAgencySection
-                  ? "Client workspace (switches out of Growth Lab)"
-                  : "Client workspace"}
-                <select
-                  aria-label="Client workspace"
-                  value={selectedClientId || context?.campaign.id || ""}
-                  disabled={loading}
-                  onChange={(e) => handleClientChange(e.target.value)}
-                >
-                  {clients.map((client) => (
-                    <option key={client.id} value={client.id}>
-                      {client.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {context && (
-              <div className="row gap-2 sm:pt-4">
-                <span className="gtm-badge">
-                  {isLabContext
-                    ? "Internal Growth Lab"
-                    : context.service.mode === "assisted"
-                      ? "Assisted delivery"
-                      : "Managed delivery"}
+          <div className="row min-w-0 flex-1 items-center gap-3">
+            {isAgencySection ? (
+              <div className="row items-center gap-2">
+                <span className="text-sm font-bold text-[#181C1B]">
+                  Marvoz Agency
                 </span>
-                <span className="gtm-badge subtle">
-                  {context.role === "admin" ? "Admin" : "Manager"}
-                </span>
+                <span className="gtm-badge">Internal</span>
+                {context && (
+                  <span className="gtm-badge subtle">
+                    {context.role === "admin" ? "Admin" : "Manager"}
+                  </span>
+                )}
               </div>
+            ) : (
+              <>
+                {selectableClients.length > 0 && (
+                  <label className="gtm-client-picker">
+                    Client
+                    <select
+                      aria-label="Client"
+                      value={selectedClientId || context?.campaign.id || ""}
+                      disabled={loading}
+                      onChange={(e) => handleClientChange(e.target.value)}
+                    >
+                      {selectableClients.map((client) => (
+                        <option key={client.id} value={client.id}>
+                          {client.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {context && (
+                  <div className="row gap-2 sm:pt-4">
+                    <span className="gtm-badge">
+                      {isLabContext
+                        ? "Internal"
+                        : context.service.mode === "assisted"
+                          ? "Assisted"
+                          : "Managed"}
+                    </span>
+                    <span className="gtm-badge subtle">
+                      {context.role === "admin" ? "Admin" : "Manager"}
+                    </span>
+                  </div>
+                )}
+              </>
             )}
           </div>
 
@@ -842,84 +809,45 @@ export function GtmWorkspace() {
           </div>
         </div>
 
-        <div className="gtm-nav-shell mt-4">
-          <div
-            role="group"
-            aria-label="GTM workspaces"
-            className="gtm-ws-strip"
-          >
-            {WORKSPACE_LABELS.map((ws) => {
-              const isCurrent = ws.id === activeWorkspace;
-              return (
-                <button
-                  key={ws.id}
-                  type="button"
-                  aria-pressed={isCurrent}
-                  onClick={() => handleWorkspaceSwitch(ws.id)}
-                >
-                  {ws.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <nav aria-label="GTM workspace modules" className="gtm-nav-groups">
-            {activeWorkspace === "platform" ? (
-              <div className="gtm-nav-group">
-                <span className="gtm-nav-group-label">Command center views</span>
-                <div className="gtm-tabs">
-                  {COMMAND_TABS.map((ct) => {
-                    const isCurrent =
-                      activeSection === "command" && activeCommandTab === ct.key;
-                    return (
-                      <button
-                        key={ct.key}
-                        type="button"
-                        aria-current={isCurrent ? "page" : undefined}
-                        aria-pressed={isCurrent}
-                        onClick={() => {
-                          setError("");
-                          activeSectionRef.current = "command";
-                          syncQuery(
-                            "command",
-                            activeClientRef.current || selectedClientId,
-                            { push: true, tab: ct.key },
-                          );
-                        }}
-                      >
-                        {ct.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : (
-              groupedWorkspaceSections.map((group) => (
-                <div key={group.name} className="gtm-nav-group">
-                  {groupedWorkspaceSections.length > 1 && (
-                    <span className="gtm-nav-group-label">{group.name}</span>
-                  )}
-                  <div className="gtm-tabs">
-                    {group.items.map((section) => {
-                      const isActive = section.key === activeSection;
-                      return (
-                        <button
-                          key={section.key}
-                          type="button"
-                          aria-current={isActive ? "page" : undefined}
-                          aria-pressed={isActive}
-                          onClick={() => handleSectionButtonClick(section)}
-                        >
-                          {section.shortLabel}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))
-            )}
+        {(activeSection === "command" || stageSections.length > 1) && (
+          <nav aria-label="Module sections" className="gtm-subtabs mt-3">
+            {activeSection === "command"
+              ? COMMAND_TABS.map((ct) => {
+                  const isCurrent = activeCommandTab === ct.key;
+                  return (
+                    <button
+                      key={ct.key}
+                      type="button"
+                      aria-current={isCurrent ? "page" : undefined}
+                      onClick={() => {
+                        setError("");
+                        activeSectionRef.current = "command";
+                        syncQuery(
+                          "command",
+                          activeClientRef.current || selectedClientId,
+                          { push: true, tab: ct.key },
+                        );
+                      }}
+                    >
+                      {ct.label}
+                    </button>
+                  );
+                })
+              : stageSections.map((section) => {
+                  const isActive = section.key === activeSection;
+                  return (
+                    <button
+                      key={section.key}
+                      type="button"
+                      aria-current={isActive ? "page" : undefined}
+                      onClick={() => handleSectionButtonClick(section)}
+                    >
+                      {section.shortLabel}
+                    </button>
+                  );
+                })}
           </nav>
-        </div>
+        )}
       </div>
 
       {notice && (
@@ -953,15 +881,15 @@ export function GtmWorkspace() {
 
       {loading && !data ? (
         <div className="panel">
-          <p className="muted">Loading GTM operating system…</p>
+          <p className="muted">Loading workspace…</p>
         </div>
       ) : clients.length === 0 || !context ? (
         <div className="panel space-y-3">
           <h2>No authorized client campaigns</h2>
           <p className="muted">
             {role === "manager"
-              ? "No client campaigns are currently assigned to your manager account. Ask an administrator to assign access in Delivery & client access."
-              : "Create a client campaign to begin operating managed or assisted GTM workflows."}
+              ? "No client campaigns are currently assigned to your manager account. Ask an administrator to assign access in Portal & Billing."
+              : "Create a client campaign to begin operating Managed or Assisted workflows."}
           </p>
           <div className="row">
             <Link href={`${basePath}/campaigns`} className="gtm-btn primary">
@@ -973,8 +901,8 @@ export function GtmWorkspace() {
         <PanelLoading
           label={
             isAgencySection
-              ? "Switching to Marvoz Growth Lab…"
-              : "Switching client workspace…"
+              ? "Switching to Marvoz Agency…"
+              : "Switching client…"
           }
         />
       ) : (

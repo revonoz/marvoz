@@ -15,14 +15,10 @@ export type GuideGroup =
   | "client";
 
 export type CommandTab =
-  | "ai"
-  | "briefing"
-  | "workflows"
-  | "agents"
-  | "approvals"
-  | "analytics";
+  "ai" | "briefing" | "workflows" | "agents" | "approvals" | "analytics";
 
 export type StaffPage =
+  | "overview"
   | "prospects"
   | "enquiries"
   | "reports"
@@ -69,33 +65,33 @@ export const GUIDE_GROUPS: readonly GuideGroupMeta[] = [
   },
   {
     id: "business",
-    label: "Marvoz Business",
+    label: "Our Agency",
     description:
-      "Agency KPIs, acquisition, growth audits, proposals, proof, and inbound leads",
+      "Agency KPIs, Agency Leads, Growth Audits, Proposals & Pricing, Case Studies, and inbound scans",
   },
   {
     id: "strategy",
-    label: "Strategy & Demand",
+    label: "Strategy & Research",
     description:
-      "Business DNA, demand capture, discovery signals, radar, and client context",
+      "Client Strategy, Buying Signals, Find Accounts, Market Radar, and Client Docs",
   },
   {
     id: "pipeline",
-    label: "Pipeline & Closing",
+    label: "Outreach & Deals",
     description:
-      "Outreach, relationships, deals, meetings, buyer deal rooms, and rescue plans",
+      "Outreach & Inbox, Relationships, Deals & Meetings, Deal Rooms, and Stalled Deals",
   },
   {
     id: "delivery",
-    label: "Revenue & Delivery",
+    label: "Portal & Billing",
     description:
-      "Client campaigns, onboarding, delivery settings, progress reports, and billing",
+      "Campaigns, Onboarding, Client Portal & Tasks, and Reports & Billing",
   },
   {
     id: "platform",
-    label: "Platform & Settings",
+    label: "Settings & AI",
     description:
-      "AI Command Center, workflows, agents, research, invites, vendors, and settings",
+      "AI Command, Workflows, AI Agents, Data Vendors, Invite Codes, and Admin setup",
   },
   {
     id: "client",
@@ -115,57 +111,58 @@ export const ADMIN_ONLY_PAGES: readonly StaffPage[] = [
 const ADMIN_ONLY_PAGE_SET: ReadonlySet<StaffPage> = new Set(ADMIN_ONLY_PAGES);
 
 export const SECTION_LABELS: Record<SectionKey, string> = {
-  founder: "Founder KPIs",
-  acquisition: "Acquisition",
+  founder: "Agency KPIs",
+  acquisition: "Agency Leads",
   audits: "Growth Audits",
-  pricing: "Pricing & Proposals",
-  proof: "Case Studies & Proof",
-  dna: "Business DNA",
-  demand: "Demand",
-  discover: "Discover",
-  radar: "Radar",
-  knowledge: "Knowledge & Graph",
-  engage: "Engage",
+  pricing: "Proposals & Pricing",
+  proof: "Case Studies",
+  dna: "Client Strategy",
+  demand: "Buying Signals",
+  discover: "Find Accounts",
+  radar: "Market Radar",
+  knowledge: "Client Docs",
+  engage: "Outreach & Inbox",
   relationships: "Relationships",
   sales: "Deals & Meetings",
   rooms: "Deal Rooms",
-  rescue: "Deal Rescue",
-  revenue: "Revenue & Reporting",
-  delivery: "Delivery & Client Access",
-  command: "AI Command Center",
+  rescue: "Stalled Deals",
+  revenue: "Reports & Billing",
+  delivery: "Client Portal & Tasks",
+  command: "AI Command",
 };
 
 export const COMMAND_TAB_LABELS: Record<CommandTab, string> = {
-  ai: "AI Command Center",
-  briefing: "AI Command Center · Briefing",
+  ai: "AI Chat",
+  briefing: "AI Command · Daily Briefing",
   workflows: "Workflows",
   agents: "AI Agents",
-  approvals: "AI Command Center · Approvals",
-  analytics: "AI Command Center · Analytics",
+  approvals: "AI Command · Approvals",
+  analytics: "AI Command · Analytics",
 };
 
 const COMMAND_TAB_SHORT_LABELS: Record<CommandTab, string> = {
-  ai: "AI Command",
-  briefing: "Briefing",
+  ai: "AI Chat",
+  briefing: "Daily Briefing",
   workflows: "Workflows",
-  agents: "Agents",
+  agents: "AI Agents",
   approvals: "Approvals",
   analytics: "Analytics",
 };
 
 export const STAFF_PAGE_LABELS: Record<StaffPage, string> = {
+  overview: "Today Overview",
   prospects: "Prospects",
   enquiries: "Enquiries",
   reports: "Company Reports",
-  campaigns: "Client Campaigns",
-  onboarding: "Client Onboarding",
+  campaigns: "Campaigns",
+  onboarding: "Onboarding",
   research: "AI Research",
   invites: "Invite Codes",
   vendors: "Data Vendors",
-  managers: "Manager Access",
-  business: "Business & Services",
-  limits: "Usage & Limits",
-  ai: "AI & API Settings",
+  managers: "Team Access",
+  business: "Business Setup",
+  limits: "Usage Limits",
+  ai: "AI & API Keys",
 };
 
 export const PUBLIC_PATH_LABELS: Record<PublicPath, string> = {

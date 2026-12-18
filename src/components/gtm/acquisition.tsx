@@ -145,12 +145,18 @@ export default function AcquisitionPanel({
 
   // Filters
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | AcquisitionStatus>("all");
-  const [sourceFilter, setSourceFilter] = useState<"all" | AcquisitionSource>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | AcquisitionStatus>(
+    "all",
+  );
+  const [sourceFilter, setSourceFilter] = useState<"all" | AcquisitionSource>(
+    "all",
+  );
   const [industryFilter, setIndustryFilter] = useState("");
   const [geoFilter, setGeoFilter] = useState("");
   const [modeFilter, setModeFilter] = useState<"all" | Mode>("all");
-  const [programFilter, setProgramFilter] = useState<"all" | AcquisitionProgram>("all");
+  const [programFilter, setProgramFilter] = useState<
+    "all" | AcquisitionProgram
+  >("all");
   const [minScore, setMinScore] = useState(0);
   const [confirmedOnly, setConfirmedOnly] = useState(false);
   const [dueOnly, setDueOnly] = useState(false);
@@ -258,10 +264,7 @@ export default function AcquisitionPanel({
     return acquisitionItems.filter((it) => {
       const d = asAcquisitionData(it);
       if (statusFilter !== "all" && it.status !== statusFilter) return false;
-      if (
-        sourceFilter !== "all" &&
-        !(d.sources ?? []).includes(sourceFilter)
-      ) {
+      if (sourceFilter !== "all" && !(d.sources ?? []).includes(sourceFilter)) {
         return false;
       }
       if (modeFilter !== "all" && d.recommendedMode !== modeFilter) {
@@ -279,7 +282,10 @@ export default function AcquisitionPanel({
         return false;
       }
       const due = it.due || d.followUpDate || "";
-      if (dueOnly && (!due || due.slice(0, 10) > todayIso || it.status === "excluded")) {
+      if (
+        dueOnly &&
+        (!due || due.slice(0, 10) > todayIso || it.status === "excluded")
+      ) {
         return false;
       }
       if (indQ && !(d.industry || "").toLowerCase().includes(indQ)) {
@@ -601,15 +607,20 @@ export default function AcquisitionPanel({
       const parts: string[] = [];
       if (res.promoted.length) parts.push(`${res.promoted.length} promoted`);
       if (res.linkedExisting.length) {
-        parts.push(`${res.linkedExisting.length} linked to existing Lab target`);
-      }
-      if (res.skipped.length) {
         parts.push(
-          `${res.skipped.length} skipped (${res.skipped[0].reason})`,
+          `${res.linkedExisting.length} linked to existing Lab target`,
         );
       }
+      if (res.skipped.length) {
+        parts.push(`${res.skipped.length} skipped (${res.skipped[0].reason})`);
+      }
       setFeedback({
-        kind: res.skipped.length && !res.promoted.length && !res.linkedExisting.length ? "err" : "ok",
+        kind:
+          res.skipped.length &&
+          !res.promoted.length &&
+          !res.linkedExisting.length
+            ? "err"
+            : "ok",
         text: `Campaign promotion: ${parts.join(", ") || "no changes"}.`,
       });
     } catch (err) {
@@ -731,16 +742,13 @@ export default function AcquisitionPanel({
           style={{ justifyContent: "space-between", alignItems: "flex-start" }}
         >
           <div className="row">
-            <span className="gtm-badge">Funnel: {stats.total}</span>
+            <span className="gtm-badge">Leads: {stats.total}</span>
             <span className="gtm-badge">Qualified: {stats.qualified}</span>
-            <span className="gtm-badge subtle">Review: {stats.review}</span>
-            <span className="gtm-badge subtle">Excluded: {stats.excluded}</span>
-            <span className="gtm-badge subtle">
-              Promoted to Lab: {stats.promoted}
-            </span>
-            <span className="gtm-badge subtle">
-              Audit Handoffs: {stats.handedOff}
-            </span>
+            {stats.review > 0 && (
+              <span className="gtm-badge subtle">
+                In Review: {stats.review}
+              </span>
+            )}
             {stats.followUpsDue > 0 && (
               <span className="gtm-badge">
                 Follow-ups Due: {stats.followUpsDue}
@@ -748,228 +756,247 @@ export default function AcquisitionPanel({
             )}
           </div>
 
-          <div className="gtm-tabs" role="tablist" aria-label="Acquisition views">
+          <div
+            className="gtm-subtabs"
+            role="tablist"
+            aria-label="Agency Leads views"
+          >
             <button
               type="button"
               role="tab"
               aria-selected={tab === "funnel"}
-              aria-pressed={tab === "funnel"}
+              aria-current={tab === "funnel" ? "page" : undefined}
               onClick={() => setTab("funnel")}
             >
-              Funnel & Qualification ({stats.total})
+              Lead Pipeline ({stats.total})
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={tab === "intake"}
-              aria-pressed={tab === "intake"}
+              aria-current={tab === "intake" ? "page" : undefined}
               onClick={() => setTab("intake")}
             >
-              Intake & Sources
-            </button>
-            <button
-              type="button"
-              className="primary"
-              disabled={busy}
-              onClick={() =>
-                onSyncExisting([
-                  "audit_report",
-                  "enquiry",
-                  "signal",
-                  "candidate",
-                  "lab_target",
-                ])
-              }
-            >
-              Sync Existing Sources
+              Add or Import Leads
             </button>
           </div>
         </div>
 
-        <p className="muted" style={{ marginTop: ".65rem" }}>
-          Rubric weights: 25 Need · 20 Commercial Growth · 20 Affordability · 15
-          Urgency · 10 Decision-Maker Access · 10 Recurring Fit. Scores reflect
-          current evidence only — not a close or revenue forecast. Active client
-          workspaces are excluded automatically
-          {summary
-            ? ` (${summary.availableSources.existingClientDomainsGuarded} client domain(s) guarded).`
-            : "."}
-        </p>
+        <details style={{ marginTop: ".75rem" }}>
+          <summary>How lead scoring works</summary>
+          <p className="muted">
+            Leads are scored out of 100 based on current evidence across Need
+            (25), Commercial Growth (20), Affordability (20), Urgency (15),
+            Decision-Maker Access (10), and Recurring Fit (10). Active client
+            domains are excluded automatically
+            {summary
+              ? ` (${summary.availableSources.existingClientDomainsGuarded} client domain(s) protected).`
+              : "."}
+          </p>
+        </details>
       </div>
 
       {/* VIEW 1: FUNNEL & QUALIFICATION */}
       {tab === "funnel" && (
         <>
           <div className="panel">
-            <div className="fields">
-              <label>
-                Search funnel
-                <input
-                  type="search"
-                  placeholder="Company, domain, buyer, reason…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </label>
+            {acquisitionItems.length > 0 && (
+              <>
+                <div className="fields">
+                  <label>
+                    Search funnel
+                    <input
+                      type="search"
+                      placeholder="Company, domain, buyer, reason…"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                    />
+                  </label>
 
-              <label>
-                Status
-                <select
-                  value={statusFilter}
-                  onChange={(e) =>
-                    setStatusFilter(e.target.value as "all" | AcquisitionStatus)
-                  }
+                  <label>
+                    Status
+                    <select
+                      value={statusFilter}
+                      onChange={(e) =>
+                        setStatusFilter(
+                          e.target.value as "all" | AcquisitionStatus,
+                        )
+                      }
+                    >
+                      <option value="all">All statuses</option>
+                      <option value="review">In Review</option>
+                      <option value="qualified">Qualified</option>
+                      <option value="excluded">Excluded</option>
+                    </select>
+                  </label>
+
+                  <label>
+                    Source
+                    <select
+                      value={sourceFilter}
+                      onChange={(e) =>
+                        setSourceFilter(
+                          e.target.value as "all" | AcquisitionSource,
+                        )
+                      }
+                    >
+                      <option value="all">All sources</option>
+                      {Object.entries(SOURCE_LABELS).map(([k, label]) => (
+                        <option key={k} value={k}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label>
+                    ICP Industry
+                    <input
+                      list="acq-industries"
+                      placeholder="Any industry…"
+                      value={industryFilter}
+                      onChange={(e) => setIndustryFilter(e.target.value)}
+                    />
+                    <datalist id="acq-industries">
+                      {observedIndustries.map((ind) => (
+                        <option key={ind} value={ind} />
+                      ))}
+                    </datalist>
+                  </label>
+
+                  <label>
+                    Target Market / Geo
+                    <input
+                      placeholder="India, US, Europe…"
+                      value={geoFilter}
+                      onChange={(e) => setGeoFilter(e.target.value)}
+                    />
+                  </label>
+
+                  <label>
+                    Recommended Mode
+                    <select
+                      value={modeFilter}
+                      onChange={(e) =>
+                        setModeFilter(e.target.value as "all" | Mode)
+                      }
+                    >
+                      <option value="all">Managed & Assisted</option>
+                      <option value="managed">Managed GTM</option>
+                      <option value="assisted">Assisted GTM</option>
+                    </select>
+                  </label>
+
+                  <label>
+                    Recommended Program
+                    <select
+                      value={programFilter}
+                      onChange={(e) =>
+                        setProgramFilter(
+                          e.target.value as "all" | AcquisitionProgram,
+                        )
+                      }
+                    >
+                      <option value="all">All programs</option>
+                      {PROGRAM_OPTIONS.map((p) => (
+                        <option key={p.value} value={p.value}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label>
+                    Min Fit Score
+                    <select
+                      value={String(minScore)}
+                      onChange={(e) => setMinScore(Number(e.target.value))}
+                    >
+                      <option value="0">Any score (0+)</option>
+                      <option value="35">35+ / 100</option>
+                      <option value="55">55+ / 100</option>
+                      <option value="70">70+ / 100</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div
+                  className="row"
+                  style={{
+                    marginTop: ".75rem",
+                    justifyContent: "space-between",
+                  }}
                 >
-                  <option value="all">All statuses</option>
-                  <option value="review">In Review</option>
-                  <option value="qualified">Qualified</option>
-                  <option value="excluded">Excluded</option>
-                </select>
-              </label>
+                  <div className="row">
+                    <label
+                      style={{ display: "inline-flex", alignItems: "center" }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={confirmedOnly}
+                        onChange={(e) => setConfirmedOnly(e.target.checked)}
+                      />
+                      Confirmed affordability or urgency only
+                    </label>
+                    <label
+                      style={{ display: "inline-flex", alignItems: "center" }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={dueOnly}
+                        onChange={(e) => setDueOnly(e.target.checked)}
+                      />
+                      Follow-ups due
+                    </label>
+                  </div>
 
-              <label>
-                Source
-                <select
-                  value={sourceFilter}
-                  onChange={(e) =>
-                    setSourceFilter(e.target.value as "all" | AcquisitionSource)
-                  }
-                >
-                  <option value="all">All sources</option>
-                  {Object.entries(SOURCE_LABELS).map(([k, label]) => (
-                    <option key={k} value={k}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                ICP Industry
-                <input
-                  list="acq-industries"
-                  placeholder="Any industry…"
-                  value={industryFilter}
-                  onChange={(e) => setIndustryFilter(e.target.value)}
-                />
-                <datalist id="acq-industries">
-                  {observedIndustries.map((ind) => (
-                    <option key={ind} value={ind} />
-                  ))}
-                </datalist>
-              </label>
-
-              <label>
-                Target Market / Geo
-                <input
-                  placeholder="India, US, Europe…"
-                  value={geoFilter}
-                  onChange={(e) => setGeoFilter(e.target.value)}
-                />
-              </label>
-
-              <label>
-                Recommended Mode
-                <select
-                  value={modeFilter}
-                  onChange={(e) =>
-                    setModeFilter(e.target.value as "all" | Mode)
-                  }
-                >
-                  <option value="all">Managed & Assisted</option>
-                  <option value="managed">Managed GTM</option>
-                  <option value="assisted">Assisted GTM</option>
-                </select>
-              </label>
-
-              <label>
-                Recommended Program
-                <select
-                  value={programFilter}
-                  onChange={(e) =>
-                    setProgramFilter(
-                      e.target.value as "all" | AcquisitionProgram,
-                    )
-                  }
-                >
-                  <option value="all">All programs</option>
-                  {PROGRAM_OPTIONS.map((p) => (
-                    <option key={p.value} value={p.value}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                Min Fit Score
-                <select
-                  value={String(minScore)}
-                  onChange={(e) => setMinScore(Number(e.target.value))}
-                >
-                  <option value="0">Any score (0+)</option>
-                  <option value="35">35+ / 100</option>
-                  <option value="55">55+ / 100</option>
-                  <option value="70">70+ / 100</option>
-                </select>
-              </label>
-            </div>
-
-            <div
-              className="row"
-              style={{ marginTop: ".75rem", justifyContent: "space-between" }}
-            >
-              <div className="row">
-                <label style={{ display: "inline-flex", alignItems: "center" }}>
-                  <input
-                    type="checkbox"
-                    checked={confirmedOnly}
-                    onChange={(e) => setConfirmedOnly(e.target.checked)}
-                  />
-                  Confirmed affordability or urgency only
-                </label>
-                <label style={{ display: "inline-flex", alignItems: "center" }}>
-                  <input
-                    type="checkbox"
-                    checked={dueOnly}
-                    onChange={(e) => setDueOnly(e.target.checked)}
-                  />
-                  Follow-ups due
-                </label>
-              </div>
-
-              <div className="row">
-                {checkedIds.length > 0 && (
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={busy}
-                    onClick={() => onPromoteIds(checkedIds)}
-                  >
-                    Promote Selected ({checkedIds.length}) to Lab Targets
-                  </button>
-                )}
-                {acquisitionItems.length > 0 && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => onRecompute()}
-                  >
-                    Refresh Scores
-                  </button>
-                )}
-              </div>
-            </div>
+                  <div className="row">
+                    {checkedIds.length > 0 && (
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={busy}
+                        onClick={() => onPromoteIds(checkedIds)}
+                      >
+                        Promote Selected ({checkedIds.length}) to Lab Targets
+                      </button>
+                    )}
+                    {acquisitionItems.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onRecompute()}
+                      >
+                        Refresh Scores
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
 
             {filteredItems.length === 0 ? (
-              <div className="gtm-notice" style={{ marginTop: "1rem" }}>
+              <div
+                className="gtm-notice"
+                style={
+                  acquisitionItems.length > 0
+                    ? { marginTop: "1rem" }
+                    : undefined
+                }
+              >
                 {acquisitionItems.length === 0 ? (
-                  <div className="row" style={{ justifyContent: "space-between" }}>
-                    <span>
-                      No prospects in the Growth Lab acquisition funnel yet.
-                      Sync existing prospect audit reports, consented enquiries,
-                      and Lab signals/candidates, or add a company manually.
-                    </span>
+                  <div
+                    className="row"
+                    style={{ justifyContent: "space-between", gap: "1rem" }}
+                  >
+                    <div>
+                      <strong>No agency leads added yet</strong>
+                      <p className="muted" style={{ marginTop: "0.2rem" }}>
+                        Import prospective businesses from existing Company
+                        Reports, inbound Enquiries, and signals, or add a
+                        prospect manually.
+                      </p>
+                    </div>
                     <div className="row">
                       <button
                         type="button"
@@ -988,7 +1015,7 @@ export default function AcquisitionPanel({
                         Sync Existing Sources
                       </button>
                       <button type="button" onClick={() => setTab("intake")}>
-                        Add Manually
+                        Add Lead Manually
                       </button>
                     </div>
                   </div>
@@ -1455,7 +1482,9 @@ export default function AcquisitionPanel({
                       background: "var(--bg)",
                     }}
                   >
-                    <strong>Affordability (max 20 — Confirmed vs Estimated)</strong>
+                    <strong>
+                      Affordability (max 20 — Confirmed vs Estimated)
+                    </strong>
                     <p className="muted" style={{ margin: ".3rem 0 .6rem" }}>
                       Estimated proxy band:{" "}
                       <strong>
@@ -1656,8 +1685,7 @@ export default function AcquisitionPanel({
                           setQualifyDraft({
                             ...qualifyDraft,
                             programOverride: e.target.value as
-                              | "auto"
-                              | AcquisitionProgram,
+                              "auto" | AcquisitionProgram,
                           })
                         }
                       >
@@ -1839,8 +1867,8 @@ export default function AcquisitionPanel({
 
                 <details>
                   <summary>
-                    Follow-up outcome log ({selectedData.followUpLog?.length ?? 0}
-                    )
+                    Follow-up outcome log (
+                    {selectedData.followUpLog?.length ?? 0})
                   </summary>
                   <form
                     onSubmit={onCompleteFollowUp}
@@ -1906,7 +1934,8 @@ export default function AcquisitionPanel({
                     >
                       {(selectedData.followUpLog ?? []).map((entry, idx) => (
                         <li key={idx}>
-                          <strong>{entry.at.slice(0, 10)}</strong> ({entry.actor}
+                          <strong>{entry.at.slice(0, 10)}</strong> (
+                          {entry.actor}
                           ): {entry.outcome}
                           {entry.nextStep ? ` · Next: ${entry.nextStep}` : ""}
                           {entry.nextFollowUpDate
@@ -1928,7 +1957,7 @@ export default function AcquisitionPanel({
         <div style={{ display: "grid", gap: "1rem" }}>
           {/* 1. Zero-Cost Sync from Existing Agency & Lab Sources */}
           <div className="panel">
-            <h3>Sync Existing Agency & Growth Lab Sources (Zero-Cost)</h3>
+            <h3>Sync Existing Agency Sources</h3>
             <p className="muted" style={{ marginTop: ".25rem" }}>
               Consolidates Marvoz public prospect audit reports, consented
               enquiries, and Growth Lab signals/candidates/targets into one
@@ -2219,15 +2248,13 @@ export default function AcquisitionPanel({
               </details>
 
               <div className="row" style={{ justifyContent: "space-between" }}>
-                <label
-                  style={{ display: "inline-flex", alignItems: "center" }}
-                >
+                <label style={{ display: "inline-flex", alignItems: "center" }}>
                   <input
                     type="checkbox"
                     checked={manualPromote}
                     onChange={(e) => setManualPromote(e.target.checked)}
                   />
-                  Promote immediately to Growth Lab campaign targets (deduped)
+                  Promote immediately to Marvoz Agency target list
                 </label>
                 <button type="submit" className="primary" disabled={busy}>
                   Add & Evaluate Company
@@ -2330,7 +2357,10 @@ export default function AcquisitionPanel({
                         value={liveLimit}
                         onChange={(e) =>
                           setLiveLimit(
-                            Math.min(15, Math.max(1, Number(e.target.value) || 8)),
+                            Math.min(
+                              15,
+                              Math.max(1, Number(e.target.value) || 8),
+                            ),
                           )
                         }
                       />

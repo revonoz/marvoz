@@ -68,18 +68,24 @@ function formatCurrency(amount: number, currency: ScenarioCurrency): string {
 }
 
 function computeScenarioPreview(a: ScenarioAssumptions) {
-  const baseMonthlyLeads = (a.monthlyTrafficOrReach * a.currentLeadRatePct) / 100;
+  const baseMonthlyLeads =
+    (a.monthlyTrafficOrReach * a.currentLeadRatePct) / 100;
   const baseMonthlyQualified = (baseMonthlyLeads * a.leadToQualifiedPct) / 100;
   const winRate = a.qualifiedToWonPct / 100;
 
-  const specs: Array<{ key: ScenarioCase["key"]; label: string; mult: number }> = [
+  const specs: Array<{
+    key: ScenarioCase["key"];
+    label: string;
+    mult: number;
+  }> = [
     { key: "conservative", label: "Conservative (0.5×)", mult: 0.5 },
     { key: "base", label: "Base Assumptions (1.0×)", mult: 1.0 },
     { key: "upside", label: "Upside (1.5×)", mult: 1.5 },
   ];
 
   const cases: ScenarioCase[] = specs.map(({ key, label, mult }) => {
-    const funnelQual = baseMonthlyQualified * ((a.recoveryLiftPct * mult) / 100);
+    const funnelQual =
+      baseMonthlyQualified * ((a.recoveryLiftPct * mult) / 100);
     const funnelPipe = funnelQual * a.avgDealValue;
     const outboundQual = a.outboundMeetingsPerMonth * mult;
     const outboundPipe = outboundQual * a.avgDealValue;
@@ -90,7 +96,9 @@ function computeScenarioPreview(a: ScenarioAssumptions) {
       label,
       multiplier: mult,
       baselineMonthlyQualified: Number(baseMonthlyQualified.toFixed(2)),
-      incrementalMonthlyQualified: Number((funnelQual + outboundQual).toFixed(2)),
+      incrementalMonthlyQualified: Number(
+        (funnelQual + outboundQual).toFixed(2),
+      ),
       funnelIncrementalMonthlyPipeline: Math.round(funnelPipe),
       outboundIncrementalMonthlyPipeline: Math.round(outboundPipe),
       nurtureQuarterlyRevenue: Math.round(nurtureQtr),
@@ -116,7 +124,8 @@ function computeScenarioPreview(a: ScenarioAssumptions) {
       const funnelQual = baseMonthlyQualified * (liftPct / 100);
       const totalPipe = (funnelQual + a.outboundMeetingsPerMonth) * dealValue;
       const annualRev =
-        (totalPipe * winRate * 3 + a.nurtureRecoveryDealsPerQuarter * dealValue) *
+        (totalPipe * winRate * 3 +
+          a.nurtureRecoveryDealsPerQuarter * dealValue) *
         4;
       return {
         liftPct,
@@ -156,7 +165,8 @@ export default function AuditsPanel({
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   // Supplied evidence draft state
-  const [evCategory, setEvCategory] = useState<EvidenceCategory>("conversion_funnel");
+  const [evCategory, setEvCategory] =
+    useState<EvidenceCategory>("conversion_funnel");
   const [evTitle, setEvTitle] = useState("");
   const [evDetail, setEvDetail] = useState("");
   const [evSource, setEvSource] = useState("Discovery call");
@@ -183,7 +193,8 @@ export default function AuditsPanel({
   const [newActPhase, setNewActPhase] = useState<RoadmapPhase>("days_1_30");
   const [newActTitle, setNewActTitle] = useState("");
   const [newActCategory, setNewActCategory] = useState("Conversion & Funnel");
-  const [newActOwner, setNewActOwner] = useState<RoadmapAction["owner"]>("joint");
+  const [newActOwner, setNewActOwner] =
+    useState<RoadmapAction["owner"]>("joint");
   const [newActRationale, setNewActRationale] = useState("");
   const [newActOutcome, setNewActOutcome] = useState("");
 
@@ -200,10 +211,8 @@ export default function AuditsPanel({
   const refreshSummary = useCallback(
     async (targetId?: string) => {
       try {
-        const res = (await run(
-          "summary",
-          targetId ? { targetId } : {},
-        )) as AuditsSummaryResult | undefined;
+        const res = (await run("summary", targetId ? { targetId } : {})) as
+          AuditsSummaryResult | undefined;
         if (res && Array.isArray(res.targets)) {
           setSummary(res);
           setSelectedTargetId((prev) => {
@@ -368,7 +377,8 @@ export default function AuditsPanel({
         currency,
         bookingUrl: recDraft.bookingUrl || summary?.bookingDefault || "",
         bookingCtaLabel:
-          recDraft.bookingCtaLabel || "Book a 20-minute Growth Audit Walkthrough",
+          recDraft.bookingCtaLabel ||
+          "Book a 20-minute Growth Audit Walkthrough",
         internalNotes: internalNotesDraft,
       })) as { item?: Item } | undefined;
       if (res?.item) {
@@ -449,7 +459,9 @@ export default function AuditsPanel({
       );
     } catch (err) {
       setLocalError(
-        err instanceof Error ? err.message : "Could not save scenario assumptions.",
+        err instanceof Error
+          ? err.message
+          : "Could not save scenario assumptions.",
       );
     }
   };
@@ -473,7 +485,9 @@ export default function AuditsPanel({
         recommendation: updatedRec,
         regenerateText: true,
       });
-      setNotice("Saved 90-day plan & service recommendation and updated draft report.");
+      setNotice(
+        "Saved 90-day plan & service recommendation and updated draft report.",
+      );
     } catch (err) {
       setLocalError(
         err instanceof Error ? err.message : "Could not save 90-day plan.",
@@ -483,7 +497,11 @@ export default function AuditsPanel({
 
   const handleAddRoadmapAction = () => {
     setLocalError("");
-    if (!newActTitle.trim() || !newActRationale.trim() || !newActOutcome.trim()) {
+    if (
+      !newActTitle.trim() ||
+      !newActRationale.trim() ||
+      !newActOutcome.trim()
+    ) {
       setLocalError("Fill in action title, rationale, and expected outcome.");
       return;
     }
@@ -612,11 +630,13 @@ export default function AuditsPanel({
         return;
       }
       setNotice(
-        "Pricing handoff recorded and queued as an open Growth Lab task for commercial proposal preparation.",
+        "Pricing handoff recorded and queued as an open Marvoz Agency task for proposal preparation.",
       );
     } catch (err) {
       setLocalError(
-        err instanceof Error ? err.message : "Could not complete pricing handoff.",
+        err instanceof Error
+          ? err.message
+          : "Could not complete pricing handoff.",
       );
     }
   };
@@ -642,7 +662,7 @@ export default function AuditsPanel({
     return (
       <div className="panel">
         <p className="muted">
-          No prospect targets are in Marvoz Growth Lab yet. Add or qualify target
+          No prospect targets in Marvoz Agency yet. Add or qualify target
           accounts first, then generate evidence-backed Growth Audits here.
         </p>
         <div className="row" style={{ marginTop: "0.85rem" }}>
@@ -651,10 +671,10 @@ export default function AuditsPanel({
             className="primary"
             onClick={() => go("acquisition")}
           >
-            Open Acquisition
+            Open Agency Leads
           </button>
           <button type="button" onClick={() => go("discover")}>
-            Open Discovery
+            Find Accounts
           </button>
         </div>
       </div>
@@ -675,10 +695,13 @@ export default function AuditsPanel({
       ) : null}
 
       {/* Target & Source Match Selector */}
-      <section className="panel" aria-label="Target selection and audit controls">
+      <section
+        className="panel"
+        aria-label="Target selection and audit controls"
+      >
         <div className="fields">
           <label>
-            Growth Lab target account
+            Marvoz Agency target account
             <select
               value={selectedTarget?.id ?? ""}
               disabled={busy || targets.length === 0}
@@ -705,19 +728,25 @@ export default function AuditsPanel({
             Matched Digital Audit report
             <select
               value={selectedReportId}
-              disabled={busy || !selectedTarget || selectedTarget.matchedReports.length === 0}
+              disabled={
+                busy ||
+                !selectedTarget ||
+                selectedTarget.matchedReports.length === 0
+              }
               onChange={(e) => setSelectedReportId(e.target.value)}
             >
               {selectedTarget && selectedTarget.matchedReports.length > 0 ? (
                 selectedTarget.matchedReports.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.createdAt.slice(0, 10)} · {r.overallScore}/100 ({r.grade}) ·{" "}
-                    {r.competitorCount} peer(s)
+                    {r.createdAt.slice(0, 10)} · {r.overallScore}/100 ({r.grade}
+                    ) · {r.competitorCount} peer(s)
                     {r.hasSalesResearch ? " · +Research" : ""}
                   </option>
                 ))
               ) : (
-                <option value="">No digital audit report matched for domain</option>
+                <option value="">
+                  No digital audit report matched for domain
+                </option>
               )}
             </select>
           </label>
@@ -740,7 +769,10 @@ export default function AuditsPanel({
         </div>
 
         {selectedTarget ? (
-          <div className="row" style={{ marginTop: "0.85rem", justifyContent: "space-between" }}>
+          <div
+            className="row"
+            style={{ marginTop: "0.85rem", justifyContent: "space-between" }}
+          >
             <div className="row">
               <span className="gtm-badge">
                 Digital Audits: {selectedTarget.matchedReports.length}
@@ -778,7 +810,9 @@ export default function AuditsPanel({
                 disabled={busy || !selectedTarget}
                 onClick={handleGenerate}
               >
-                {activeAudit ? "Rebuild Audit from Sources" : "Generate Growth Audit"}
+                {activeAudit
+                  ? "Rebuild Audit from Sources"
+                  : "Generate Growth Audit"}
               </button>
               {activeAudit?.status === "approved" ? (
                 <button
@@ -823,15 +857,16 @@ export default function AuditsPanel({
             <h3>Connected Evidence & Optional Lab Opportunities</h3>
             <p className="muted">
               Only records matching <strong>{selectedTarget?.company}</strong> (
-              {selectedTarget?.domain || "no domain"}) and Marvoz Growth Lab items
+              {selectedTarget?.domain || "no domain"}) and Marvoz Agency items
               are connected. No other client workspaces are read.
             </p>
 
             {sortedOpportunities.length > 0 ? (
               <div style={{ marginTop: "0.75rem" }}>
                 <p className="muted" style={{ marginBottom: "0.45rem" }}>
-                  Select optional Growth Lab opportunities (Radar / Demand) to fold
-                  into missing segments, partnerships, and the 90-day plan:
+                  Select optional Marvoz Agency opportunities (Market Radar /
+                  Buying Signals) to fold into missing segments, partnerships,
+                  and the 90-day plan:
                 </p>
                 <div className="gtm-table-wrap">
                   <table>
@@ -871,8 +906,9 @@ export default function AuditsPanel({
                             </td>
                             <td>{opp.type}</td>
                             <td>
-                              {[opp.region, opp.sector].filter(Boolean).join(" · ") ||
-                                "—"}
+                              {[opp.region, opp.sector]
+                                .filter(Boolean)
+                                .join(" · ") || "—"}
                             </td>
                             <td>
                               {opp.suggestedForTarget ? (
@@ -890,13 +926,14 @@ export default function AuditsPanel({
               </div>
             ) : (
               <p className="muted" style={{ marginTop: "0.6rem" }}>
-                No active Growth Lab opportunities yet. You can add opportunities in{" "}
+                No active Marvoz Agency opportunities yet. You can add
+                opportunities in{" "}
                 <button type="button" onClick={() => go("radar")}>
-                  Radar
+                  Market Radar
                 </button>{" "}
                 or{" "}
                 <button type="button" onClick={() => go("demand")}>
-                  Demand
+                  Buying Signals
                 </button>
                 .
               </p>
@@ -963,7 +1000,10 @@ export default function AuditsPanel({
               </p>
             )}
 
-            <details style={{ marginTop: "0.85rem" }} open={suppliedList.length === 0}>
+            <details
+              style={{ marginTop: "0.85rem" }}
+              open={suppliedList.length === 0}
+            >
               <summary>Add supplied evidence entry</summary>
               <div className="fields">
                 <label>
@@ -974,11 +1014,13 @@ export default function AuditsPanel({
                       setEvCategory(e.target.value as EvidenceCategory)
                     }
                   >
-                    {Object.entries(EVIDENCE_CATEGORY_LABELS).map(([k, lbl]) => (
-                      <option key={k} value={k}>
-                        {lbl}
-                      </option>
-                    ))}
+                    {Object.entries(EVIDENCE_CATEGORY_LABELS).map(
+                      ([k, lbl]) => (
+                        <option key={k} value={k}>
+                          {lbl}
+                        </option>
+                      ),
+                    )}
                   </select>
                 </label>
                 <label>
@@ -1053,8 +1095,9 @@ export default function AuditsPanel({
                 <div>
                   <h3>Growth & Leakage Analysis — {activeData.company}</h3>
                   <p className="muted">
-                    Grounded in {activeData.sources?.length ?? 0} cited source(s).
-                    Dimensions without verified observations explicitly abstain.
+                    Grounded in {activeData.sources?.length ?? 0} cited
+                    source(s). Dimensions without verified observations
+                    explicitly abstain.
                   </p>
                 </div>
                 <div className="row">
@@ -1064,7 +1107,9 @@ export default function AuditsPanel({
                       {activeData.matchedReportGrade})
                     </span>
                   ) : (
-                    <span className="gtm-badge subtle">No Digital Audit Linked</span>
+                    <span className="gtm-badge subtle">
+                      No Digital Audit Linked
+                    </span>
                   )}
                   <span className="gtm-badge subtle">
                     Peers: {activeData.competitorCount}
@@ -1084,7 +1129,10 @@ export default function AuditsPanel({
                   <article key={dimKey} className="panel">
                     <div
                       className="row"
-                      style={{ justifyContent: "space-between", marginBottom: "0.4rem" }}
+                      style={{
+                        justifyContent: "space-between",
+                        marginBottom: "0.4rem",
+                      }}
                     >
                       <h3>{dim.label}</h3>
                       <span
@@ -1102,7 +1150,12 @@ export default function AuditsPanel({
                     {dim.gaps.length > 0 ? (
                       <div style={{ marginTop: "0.65rem" }}>
                         <strong>Observed Gaps</strong>
-                        <ul style={{ marginTop: "0.35rem", paddingLeft: "1.1rem" }}>
+                        <ul
+                          style={{
+                            marginTop: "0.35rem",
+                            paddingLeft: "1.1rem",
+                          }}
+                        >
                           {dim.gaps.map((g, idx) => (
                             <li key={idx} style={{ marginBottom: "0.45rem" }}>
                               <strong>
@@ -1123,7 +1176,12 @@ export default function AuditsPanel({
                     {dim.opportunities.length > 0 ? (
                       <div style={{ marginTop: "0.65rem" }}>
                         <strong>Actionable Levers</strong>
-                        <ul style={{ marginTop: "0.35rem", paddingLeft: "1.1rem" }}>
+                        <ul
+                          style={{
+                            marginTop: "0.35rem",
+                            paddingLeft: "1.1rem",
+                          }}
+                        >
                           {dim.opportunities.map((o, idx) => (
                             <li key={idx} style={{ marginBottom: "0.45rem" }}>
                               <strong>{o.title}:</strong> {o.detail}
@@ -1147,15 +1205,17 @@ export default function AuditsPanel({
                 <h3>Competitor Benchmark Comparison</h3>
                 <p className="muted">
                   Peer average score:{" "}
-                  {activeData.competitorBenchmark.avgCompetitorScore ?? "N/A"}/100 vs.{" "}
-                  {activeData.company}:{" "}
+                  {activeData.competitorBenchmark.avgCompetitorScore ?? "N/A"}
+                  /100 vs. {activeData.company}:{" "}
                   {activeData.competitorBenchmark.targetScore ?? "N/A"}/100.
                 </p>
                 {activeData.competitorBenchmark.capabilityGaps.length > 0 ? (
                   <ul style={{ margin: "0.55rem 0", paddingLeft: "1.1rem" }}>
-                    {activeData.competitorBenchmark.capabilityGaps.map((g, i) => (
-                      <li key={i}>{g}</li>
-                    ))}
+                    {activeData.competitorBenchmark.capabilityGaps.map(
+                      (g, i) => (
+                        <li key={i}>{g}</li>
+                      ),
+                    )}
                   </ul>
                 ) : null}
                 <div className="gtm-table-wrap">
@@ -1216,8 +1276,9 @@ export default function AuditsPanel({
         ) : (
           <div className="panel">
             <p className="muted">
-              Generate a Growth Audit for {selectedTarget?.company ?? "this target"}{" "}
-              to inspect the 6-dimension leakage analysis and peer benchmark.
+              Generate a Growth Audit for{" "}
+              {selectedTarget?.company ?? "this target"} to inspect the
+              6-dimension leakage analysis and peer benchmark.
             </p>
             <div className="row" style={{ marginTop: "0.75rem" }}>
               <button
@@ -1237,7 +1298,9 @@ export default function AuditsPanel({
       {tab === "scenarios" ? (
         <div className="gtm">
           <div role="note" className="gtm-notice">
-            <strong>Assumption-Based Scenario Model (Not Verified Losses):</strong>{" "}
+            <strong>
+              Assumption-Based Scenario Model (Not Verified Losses):
+            </strong>{" "}
             {CLIENT_DISCLAIMER}
           </div>
 
@@ -1453,14 +1516,17 @@ export default function AuditsPanel({
               </button>
               {!activeAudit ? (
                 <span className="muted">
-                  Generate the audit first to persist custom scenario assumptions.
+                  Generate the audit first to persist custom scenario
+                  assumptions.
                 </span>
               ) : null}
             </div>
           </section>
 
           <section className="panel">
-            <h3>Conservative / Base / Upside Scenarios (Illustrative Estimates)</h3>
+            <h3>
+              Conservative / Base / Upside Scenarios (Illustrative Estimates)
+            </h3>
             <div className="gtm-table-wrap" style={{ marginTop: "0.55rem" }}>
               <table>
                 <thead>
@@ -1521,7 +1587,10 @@ export default function AuditsPanel({
           </section>
 
           <section className="panel">
-            <h3>Sensitivity Matrix (Conversion Lift % × Deal Value → Annual Estimate)</h3>
+            <h3>
+              Sensitivity Matrix (Conversion Lift % × Deal Value → Annual
+              Estimate)
+            </h3>
             <p className="muted">
               Shows how illustrative annual upside varies across deal sizes and
               conversion lift assumptions (not verified losses).
@@ -1566,7 +1635,9 @@ export default function AuditsPanel({
         activeAudit ? (
           <div className="gtm">
             <section className="panel">
-              <h3>Service Recommendation (Marvoz Managed GTM / Assisted GTM)</h3>
+              <h3>
+                Service Recommendation (Marvoz Managed GTM / Assisted GTM)
+              </h3>
               <div className="fields" style={{ marginTop: "0.65rem" }}>
                 <label>
                   Recommended service model
@@ -1579,7 +1650,9 @@ export default function AuditsPanel({
                       }))
                     }
                   >
-                    <option value="managed">Managed GTM (End-to-end execution)</option>
+                    <option value="managed">
+                      Managed GTM (End-to-end execution)
+                    </option>
                     <option value="assisted">
                       Assisted GTM (Co-pilot with client team)
                     </option>
@@ -1652,64 +1725,69 @@ export default function AuditsPanel({
 
             <section className="panel">
               <h3>Personalized 90-Day Action Plan</h3>
-              {(["days_1_30", "days_31_60", "days_61_90"] as RoadmapPhase[]).map(
-                (phase) => {
-                  const list = roadmapDraft.filter((r) => r.phase === phase);
-                  return (
-                    <div key={phase} style={{ marginTop: "0.85rem" }}>
-                      <strong>{PHASE_LABELS[phase]}</strong>
-                      {list.length === 0 ? (
-                        <p className="muted">No actions scheduled in this phase.</p>
-                      ) : (
-                        <div className="gtm-table-wrap" style={{ marginTop: "0.4rem" }}>
-                          <table>
-                            <thead>
-                              <tr>
-                                <th>Action</th>
-                                <th>Owner</th>
-                                <th>Expected Outcome</th>
-                                <th>Action</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {list.map((act) => (
-                                <tr key={act.id}>
-                                  <td>
-                                    <strong>{act.title}</strong>
+              {(
+                ["days_1_30", "days_31_60", "days_61_90"] as RoadmapPhase[]
+              ).map((phase) => {
+                const list = roadmapDraft.filter((r) => r.phase === phase);
+                return (
+                  <div key={phase} style={{ marginTop: "0.85rem" }}>
+                    <strong>{PHASE_LABELS[phase]}</strong>
+                    {list.length === 0 ? (
+                      <p className="muted">
+                        No actions scheduled in this phase.
+                      </p>
+                    ) : (
+                      <div
+                        className="gtm-table-wrap"
+                        style={{ marginTop: "0.4rem" }}
+                      >
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>Action</th>
+                              <th>Owner</th>
+                              <th>Expected Outcome</th>
+                              <th>Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {list.map((act) => (
+                              <tr key={act.id}>
+                                <td>
+                                  <strong>{act.title}</strong>
+                                  <div className="muted">
+                                    [{act.category}] {act.rationale}
+                                  </div>
+                                  {act.sources.length > 0 ? (
                                     <div className="muted">
-                                      [{act.category}] {act.rationale}
+                                      Sources: {act.sources.join("; ")}
                                     </div>
-                                    {act.sources.length > 0 ? (
-                                      <div className="muted">
-                                        Sources: {act.sources.join("; ")}
-                                      </div>
-                                    ) : null}
-                                  </td>
-                                  <td>{act.owner}</td>
-                                  <td>{act.expectedOutcome}</td>
-                                  <td>
-                                    <button
-                                      type="button"
-                                      disabled={busy}
-                                      onClick={() =>
-                                        setRoadmapDraft((prev) =>
-                                          prev.filter((r) => r.id !== act.id),
-                                        )
-                                      }
-                                    >
-                                      Remove
-                                    </button>
-                                  </td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        </div>
-                      )}
-                    </div>
-                  );
-                },
-              )}
+                                  ) : null}
+                                </td>
+                                <td>{act.owner}</td>
+                                <td>{act.expectedOutcome}</td>
+                                <td>
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      setRoadmapDraft((prev) =>
+                                        prev.filter((r) => r.id !== act.id),
+                                      )
+                                    }
+                                  >
+                                    Remove
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
 
               <details style={{ marginTop: "0.9rem" }}>
                 <summary>Add custom 90-day action</summary>
@@ -1740,9 +1818,7 @@ export default function AuditsPanel({
                     <select
                       value={newActOwner}
                       onChange={(e) =>
-                        setNewActOwner(
-                          e.target.value as RoadmapAction["owner"],
-                        )
+                        setNewActOwner(e.target.value as RoadmapAction["owner"])
                       }
                     >
                       <option value="marvoz">Marvoz</option>
@@ -1799,8 +1875,8 @@ export default function AuditsPanel({
         ) : (
           <div className="panel">
             <p className="muted">
-              Generate a Growth Audit first to customize the 90-day action plan and
-              Marvoz service recommendation.
+              Generate a Growth Audit first to customize the 90-day action plan
+              and Marvoz service recommendation.
             </p>
           </div>
         )
@@ -1813,7 +1889,10 @@ export default function AuditsPanel({
             <section className="panel">
               <div
                 className="row"
-                style={{ justifyContent: "space-between", marginBottom: "0.6rem" }}
+                style={{
+                  justifyContent: "space-between",
+                  marginBottom: "0.6rem",
+                }}
               >
                 <div>
                   <h3>Buyer-Safe Personalized Report Artifact</h3>
@@ -1894,10 +1973,12 @@ export default function AuditsPanel({
 
               {isAdmin ? (
                 <details style={{ marginTop: "0.85rem" }}>
-                  <summary>Optional AI executive polish (admin explicit)</summary>
+                  <summary>
+                    Optional AI executive polish (admin explicit)
+                  </summary>
                   <p className="muted">
-                    Uses configured Gemini model only when explicitly clicked. All
-                    deterministic workflows work without any AI key.
+                    Uses configured Gemini model only when explicitly clicked.
+                    All deterministic workflows work without any AI key.
                   </p>
                   <div className="row" style={{ marginTop: "0.55rem" }}>
                     <label style={{ flex: "1 1 240px" }}>
@@ -1921,7 +2002,9 @@ export default function AuditsPanel({
               ) : null}
 
               <details style={{ marginTop: "0.85rem" }}>
-                <summary>Internal staff notes (excluded from client artifact)</summary>
+                <summary>
+                  Internal staff notes (excluded from client artifact)
+                </summary>
                 <label>
                   Staff preparation notes
                   <textarea
@@ -1939,7 +2022,10 @@ export default function AuditsPanel({
               <p className="muted">
                 Booking CTA included in report:{" "}
                 <strong>{recDraft.bookingCtaLabel}</strong>
-                {recDraft.bookingUrl ? ` (${recDraft.bookingUrl})` : " (no URL set — prospect replies in Room)"}.
+                {recDraft.bookingUrl
+                  ? ` (${recDraft.bookingUrl})`
+                  : " (no URL set — prospect replies in Room)"}
+                .
               </p>
               {activeAudit.status === "approved" ? (
                 <div className="row" style={{ marginTop: "0.65rem" }}>
@@ -1963,8 +2049,10 @@ export default function AuditsPanel({
             <section className="panel">
               <h3>Hand Off to Commercial Pricing</h3>
               <p className="muted">
-                Passes recommended service model ({recDraft.mode === "managed" ? "Managed GTM" : "Assisted GTM"}),
-                scope summary, and assumption context into Growth Lab pricing workflow.
+                Passes recommended service model (
+                {recDraft.mode === "managed" ? "Managed GTM" : "Assisted GTM"}),
+                scope summary, and assumption context into Marvoz Agency pricing
+                workflow.
               </p>
               {activeData.pricingHandoff ? (
                 <div className="gtm-notice" style={{ marginTop: "0.6rem" }}>
@@ -2054,8 +2142,8 @@ export default function AuditsPanel({
         ) : (
           <div className="panel">
             <p className="muted">
-              Generate a Growth Audit first to edit the safe client-facing report,
-              approve for Rooms sharing, or hand off to Pricing.
+              Generate a Growth Audit first to edit the safe client-facing
+              report, approve for Rooms sharing, or hand off to Pricing.
             </p>
           </div>
         )

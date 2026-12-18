@@ -2,6 +2,30 @@ import type { Guide } from "./model";
 
 export const introGuides: Guide[] = [
   {
+    id: "intro-today-overview",
+    group: "start",
+    page: "overview",
+    title: "Start every day on Today Overview",
+    summary:
+      "See pending client approvals, due follow-ups, stalled deals, and active client workspaces in one calm starting view.",
+    steps: [
+      "Open Today at the top of the left sidebar (it is also the default landing page after sign-in).",
+      "Review the four summary cards for Pending Approvals, Open Tasks & Follow-ups, Active Clients, and Inbound Enquiries.",
+      "Work through Needs Attention Today top to bottom using Review or Open to jump directly into the right client item.",
+      "Use the Client Workspaces cards below to open any assigned client's Strategy, Outreach & Deals, or Portal in one click.",
+    ],
+    note: "Managers only see Today metrics and tasks for their assigned client workspaces. Admins also see Marvoz Agency summary metrics when Growth Lab access is active.",
+    keywords: [
+      "today",
+      "overview",
+      "home",
+      "daily",
+      "approvals",
+      "tasks",
+      "dashboard",
+    ],
+  },
+  {
     id: "intro-admin-first-day",
     group: "start",
     only: "admin",
@@ -57,19 +81,21 @@ export const introGuides: Guide[] = [
     group: "start",
     title: "Switch workspaces and client accounts",
     summary:
-      "Move between agency tools, client work, and platform settings without mixing up client data.",
+      "Move between Client Work, Our Agency, and Settings & AI without clutter or mixing up client accounts.",
     steps: [
-      "Use the three tabs in the left sidebar to switch areas: Marvoz Business (growing the agency), Client Operations (delivering client work), and Platform Management (AI, workflows, and settings).",
-      "On a smaller screen, select All workspaces & routes at the bottom of the menu to see links outside your current area.",
-      "Inside the go-to-market (GTM — how a business finds and wins customers) workspace, choose the active client in the Client workspace dropdown at the top left before making edits.",
-      "Check the badge next to the dropdown (Managed delivery, Assisted delivery, or Internal Growth Lab), and select Refresh if a teammate just saved changes.",
+      "Select Today at the top of the left sidebar for your daily overview, or use the two-mode switcher to toggle between Client Work and Our Agency.",
+      "Expand Settings & AI at the bottom of the sidebar whenever you need AI Command, Workflows, Data Vendors, Invite Codes, or admin settings.",
+      "Inside the workspace toolbar, select the active account in the Client dropdown (agency-only screens automatically show Marvoz Agency instead of mixing client and agency lists).",
+      "Use the clean underline tabs in the top card to move between sibling tools in the same stage, and click Refresh if a teammate just saved updates.",
     ],
-    note: "Agency-only pages—Founder KPIs (key agency metrics), Acquisition, Growth Audits, and Pricing & Proposals—automatically switch you to Marvoz Growth Lab, the agency's private workspace. Leaving them brings you back to your client.",
+    note: "Agency-only screens—Agency KPIs, Agency Leads, Growth Audits, and Proposals & Pricing—operate privately inside Marvoz Agency. Client dropdowns never mix agency records with external clients.",
     keywords: [
       "navigation",
       "sidebar",
       "workspace",
       "client picker",
+      "our agency",
+      "client work",
       "growth lab",
       "mobile",
     ],

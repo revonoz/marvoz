@@ -48,9 +48,7 @@ function toNum(raw: string, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
-function pillTone(
-  status: string,
-): string {
+function pillTone(status: string): string {
   switch (status) {
     case "on_track":
     case "healthy":
@@ -156,8 +154,8 @@ export default function FounderPanel({
     setSimToolCost((prev) =>
       prev === "" ? String(next.assumptions.aiToolCostPerClientInr) : prev,
     );
-    setCheckinClientId((prev) =>
-      prev || next.health.clients[0]?.clientId || "",
+    setCheckinClientId(
+      (prev) => prev || next.health.clients[0]?.clientId || "",
     );
   }, []);
 
@@ -193,7 +191,7 @@ export default function FounderPanel({
       <div className="panel" role="alert">
         <p className="muted">
           Founder financials, unit economics, and capacity controls are
-          restricted to administrators in Marvoz Growth Lab.
+          restricted to administrators in Marvoz Agency.
         </p>
       </div>
     );
@@ -213,8 +211,8 @@ export default function FounderPanel({
       applySummary(res);
       setNotice(
         goalScope === "month"
-          ? `Saved Growth Lab goal override for ${month}.`
-          : "Saved default monthly Growth Lab goals.",
+          ? `Saved Marvoz Agency goal override for ${month}.`
+          : "Saved default monthly Marvoz Agency goals.",
       );
     } catch (err) {
       setLocalError(errorMessage(err, "Could not save goals."));
@@ -233,7 +231,7 @@ export default function FounderPanel({
       setNotice(
         goalScope === "month"
           ? `Cleared ${month} goal override.`
-          : "Reset default Growth Lab monthly goals.",
+          : "Reset default Marvoz Agency monthly goals.",
       );
     } catch (err) {
       setLocalError(errorMessage(err, "Could not reset goals."));
@@ -251,9 +249,7 @@ export default function FounderPanel({
         assumptionsForm,
       )) as FounderSummaryResult;
       applySummary(res);
-      setSimManagedRetainer(
-        String(res.assumptions.managedRetainerDefaultInr),
-      );
+      setSimManagedRetainer(String(res.assumptions.managedRetainerDefaultInr));
       setSimAssistedRetainer(
         String(res.assumptions.assistedRetainerDefaultInr),
       );
@@ -274,9 +270,7 @@ export default function FounderPanel({
     try {
       const res = (await run("reset_assumptions", {})) as FounderSummaryResult;
       applySummary(res);
-      setSimManagedRetainer(
-        String(res.assumptions.managedRetainerDefaultInr),
-      );
+      setSimManagedRetainer(String(res.assumptions.managedRetainerDefaultInr));
       setSimAssistedRetainer(
         String(res.assumptions.assistedRetainerDefaultInr),
       );
@@ -379,29 +373,27 @@ export default function FounderPanel({
   return (
     <div className="gtm">
       <div className="panel">
-        <div className="row justify-between">
-          <div className="row">
-            <div className="gtm-tabs" role="tablist" aria-label="Founder views">
-              {(
-                [
-                  ["goals", "Growth Lab Goals"],
-                  ["finance", "Portfolio Finance"],
-                  ["health", "Client Health & Actions"],
-                  ["capacity", "Capacity & What-If"],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === key}
-                  aria-pressed={tab === key}
-                  onClick={() => setTab(key)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+        <div className="row justify-between gap-3">
+          <div className="gtm-subtabs" role="tablist" aria-label="Agency views">
+            {(
+              [
+                ["goals", "Agency Goals"],
+                ["finance", "Portfolio Finance"],
+                ["health", "Client Health"],
+                ["capacity", "Team Capacity"],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                aria-current={tab === key ? "page" : undefined}
+                onClick={() => setTab(key)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           <div className="row">
@@ -418,26 +410,15 @@ export default function FounderPanel({
                 style={{ width: "auto", marginTop: 0 }}
               />
             </label>
-            <button
-              type="button"
-              disabled={activeBusy}
-              onClick={() => void loadSummary(month)}
-            >
-              {loading ? "Refreshing…" : "Refresh"}
-            </button>
           </div>
         </div>
 
         <div className="row" style={{ marginTop: "0.75rem" }}>
           <span className="gtm-badge">Admin-only financials</span>
-          <span className="gtm-badge subtle">
-            Growth Lab separated from client billing
-          </span>
           {summary && (
             <span className="muted">
-              As of {summary.asOf} · {summary.finance.clientCount} portfolio
-              client(s) · {summary.capacity.activeManagersCount} active
-              manager(s)
+              As of {summary.asOf} · {summary.finance.clientCount} client(s) ·{" "}
+              {summary.capacity.activeManagersCount} active manager(s)
             </span>
           )}
         </div>
@@ -458,8 +439,8 @@ export default function FounderPanel({
         <div className="panel">
           <p className="muted">
             {loading
-              ? "Loading live Growth Lab and portfolio metrics…"
-              : "Click Refresh to load Founder metrics."}
+              ? "Loading live Marvoz Agency and portfolio metrics…"
+              : "Use Refresh at the top right to reload Agency KPIs."}
           </p>
         </div>
       ) : (
@@ -477,15 +458,15 @@ export default function FounderPanel({
               </div>
             </div>
             <div className="panel">
-              <div className="muted">Agency New Pipeline (Lab)</div>
+              <div className="muted">Agency Pipeline</div>
               <div style={{ fontSize: "1.35rem", fontWeight: 700 }}>
                 {formatInr(
                   summary.finance.newPipeline.combinedAnnualizedPipelineInr,
                 )}
               </div>
               <div className="muted">
-                {summary.finance.newPipeline.openPricingCount} open pricing (
-                {formatInr(summary.finance.newPipeline.openPricingMonthlyInr)}
+                {summary.finance.newPipeline.openPricingCount} open proposal(s)
+                ({formatInr(summary.finance.newPipeline.openPricingMonthlyInr)}
                 /mo) · {summary.finance.newPipeline.openDealsCount} deal(s)
               </div>
             </div>
@@ -501,7 +482,7 @@ export default function FounderPanel({
               </div>
             </div>
             <div className="panel">
-              <div className="muted">Portfolio Health & Capacity</div>
+              <div className="muted">Portfolio Health &amp; Capacity</div>
               <div style={{ fontSize: "1.35rem", fontWeight: 700 }}>
                 {summary.health.summary.avgScore !== null
                   ? `${summary.health.summary.avgScore}/100`
@@ -514,34 +495,26 @@ export default function FounderPanel({
             </div>
           </div>
 
-          {/* TAB 1: GROWTH LAB GOALS */}
+          {/* TAB 1: MARVOZ AGENCY GOALS */}
           {tab === "goals" && (
             <>
               <div className="panel">
-                <div className="row justify-between" style={{ marginBottom: "0.75rem" }}>
+                <div
+                  className="row justify-between"
+                  style={{ marginBottom: "0.75rem" }}
+                >
                   <div>
-                    <h3>
-                      Marvoz Growth Lab — {summary.month} Goals vs Measured
-                      Actuals
-                    </h3>
-                    <p className="muted">
-                      Measured strictly from real Growth Lab activity and
-                      non-Lab client retainers/payments. No synthetic records or
-                      double counting.
-                    </p>
+                    <h3>Marvoz Agency — {summary.month} Goals vs Actuals</h3>
                   </div>
                   <div className="row">
-                    <button
-                      type="button"
-                      onClick={() => go("acquisition")}
-                    >
-                      Acquisition
+                    <button type="button" onClick={() => go("acquisition")}>
+                      Agency Leads
                     </button>
                     <button type="button" onClick={() => go("audits")}>
-                      Audits
+                      Growth Audits
                     </button>
                     <button type="button" onClick={() => go("pricing")}>
-                      Pricing
+                      Proposals
                     </button>
                   </div>
                 </div>
@@ -552,18 +525,30 @@ export default function FounderPanel({
                       <tr>
                         <th>Metric</th>
                         <th>Monthly Goal</th>
-                        <th>Measured Actual</th>
-                        <th>Attainment</th>
+                        <th>Actual</th>
+                        <th>Progress</th>
                         <th>Gap</th>
                         <th>Status</th>
-                        <th>Evidence</th>
                         <th>Action</th>
                       </tr>
                     </thead>
                     <tbody>
                       {summary.goals.metrics.map((row) => (
                         <tr key={row.key}>
-                          <td className="gtm-cell-label">{row.label}</td>
+                          <td className="gtm-cell-label">
+                            <div>{row.label}</div>
+                            {row.evidence && (
+                              <div
+                                className="muted font-normal"
+                                style={{
+                                  fontSize: "0.72rem",
+                                  marginTop: "0.15rem",
+                                }}
+                              >
+                                {row.evidence}
+                              </div>
+                            )}
+                          </td>
                           <td className="gtm-cell-num">
                             {formatMetricValue(row.goal, row.unit)}
                           </td>
@@ -591,9 +576,6 @@ export default function FounderPanel({
                               {row.status.replace("_", " ")}
                             </span>
                           </td>
-                          <td className="muted gtm-cell-prose">
-                            {row.evidence}
-                          </td>
                           <td className="gtm-cell-nowrap">
                             <button
                               type="button"
@@ -608,9 +590,19 @@ export default function FounderPanel({
                   </table>
                 </div>
 
-                <details style={{ marginTop: "1rem" }}>
+                <details style={{ marginTop: "0.85rem" }}>
+                  <summary>How these KPIs are calculated</summary>
+                  <p className="muted">
+                    Measured strictly from real Marvoz Agency activity and
+                    client retainers/payments. Agency acquisition expenses are
+                    tracked separately from client delivery margins with no
+                    double counting.
+                  </p>
+                </details>
+
+                <details style={{ marginTop: "0.65rem" }}>
                   <summary>
-                    Edit Monthly Growth Lab Goals (
+                    Edit Monthly Agency Goals (
                     {summary.goals.isMonthOverride
                       ? `Override active for ${summary.month}`
                       : "Using default monthly targets"}
@@ -626,8 +618,7 @@ export default function FounderPanel({
                             value={goalScope}
                             onChange={(e) => {
                               const nextScope = e.target.value as
-                                | "default"
-                                | "month";
+                                "default" | "month";
                               setGoalScope(nextScope);
                               setGoalsForm(
                                 nextScope === "default"
@@ -779,7 +770,10 @@ export default function FounderPanel({
                           disabled={activeBusy}
                           onClick={() => void handleResetGoals()}
                         >
-                          Reset {goalScope === "month" ? "month override" : "to defaults"}
+                          Reset{" "}
+                          {goalScope === "month"
+                            ? "month override"
+                            : "to defaults"}
                         </button>
                       </div>
                     </form>
@@ -788,7 +782,7 @@ export default function FounderPanel({
               </div>
 
               <div className="panel">
-                <h3>6-Month Growth Lab Funnel Trend</h3>
+                <h3>6-Month Marvoz Agency Funnel Trend</h3>
                 <div className="gtm-table-wrap" style={{ marginTop: "0.5rem" }}>
                   <table>
                     <thead>
@@ -808,7 +802,8 @@ export default function FounderPanel({
                           <td
                             className="gtm-cell-num"
                             style={{
-                              fontWeight: pt.month === summary.month ? 700 : 500,
+                              fontWeight:
+                                pt.month === summary.month ? 700 : 500,
                             }}
                           >
                             {pt.month}
@@ -833,14 +828,16 @@ export default function FounderPanel({
               </div>
 
               <div className="panel">
-                <h3>Growth Lab Operational & Acquisition Cost Snapshot (Isolated)</h3>
+                <h3>Agency Operational &amp; Acquisition Cost Snapshot</h3>
                 <p className="muted" style={{ marginBottom: "0.75rem" }}>
-                  Growth Lab costs feed agency CAC and are strictly excluded
-                  from client portfolio billing and delivery margins.
+                  Agency acquisition costs feed agency CAC and remain separate
+                  from client billing and delivery margins.
                 </p>
                 <div className="fields">
                   <div>
-                    <div className="muted">Lab targets / qualified (all-time)</div>
+                    <div className="muted">
+                      Lab targets / qualified (all-time)
+                    </div>
                     <strong>
                       {summary.labSnapshot.targetsTotal} /{" "}
                       {summary.labSnapshot.qualifiedAllTime}
@@ -854,7 +851,9 @@ export default function FounderPanel({
                     </strong>
                   </div>
                   <div>
-                    <div className="muted">Pricing (draft / approved / accepted)</div>
+                    <div className="muted">
+                      Pricing (draft / approved / accepted)
+                    </div>
                     <strong>
                       {summary.labSnapshot.pricingDraftCount} /{" "}
                       {summary.labSnapshot.pricingApprovedCount} /{" "}
@@ -870,13 +869,18 @@ export default function FounderPanel({
                   <div>
                     <div className="muted">Total Lab Acquisition Cost</div>
                     <strong>
-                      {formatInr(summary.labSnapshot.totalLabAcquisitionCostInr)}
+                      {formatInr(
+                        summary.labSnapshot.totalLabAcquisitionCostInr,
+                      )}
                     </strong>
                     <div className="muted">
-                      Direct {formatInr(summary.labSnapshot.labDirectExpensesInr)} ·
+                      Direct{" "}
+                      {formatInr(summary.labSnapshot.labDirectExpensesInr)} ·
                       Labor {formatInr(summary.labSnapshot.labLaborCostInr)} ·
-                      AI/Vendor {formatInr(summary.labSnapshot.labMeteredUsageInr)} ·
-                      Launch {formatInr(summary.labSnapshot.launchFounderSpentInr)}
+                      AI/Vendor{" "}
+                      {formatInr(summary.labSnapshot.labMeteredUsageInr)} ·
+                      Launch{" "}
+                      {formatInr(summary.labSnapshot.launchFounderSpentInr)}
                     </div>
                   </div>
                 </div>
@@ -910,11 +914,17 @@ export default function FounderPanel({
                     </div>
                   </div>
                   <div>
-                    <div className="muted">Accrual Revenue / Cash Collected</div>
+                    <div className="muted">
+                      Accrual Revenue / Cash Collected
+                    </div>
                     <strong>
-                      {formatInr(summary.finance.profitability.accrualRevenueInr)}{" "}
+                      {formatInr(
+                        summary.finance.profitability.accrualRevenueInr,
+                      )}{" "}
                       /{" "}
-                      {formatInr(summary.finance.profitability.cashCollectedInr)}
+                      {formatInr(
+                        summary.finance.profitability.cashCollectedInr,
+                      )}
                     </strong>
                     <div className="muted">
                       Delivery cost{" "}
@@ -928,7 +938,9 @@ export default function FounderPanel({
                     </div>
                   </div>
                   <div>
-                    <div className="muted">Estimated Monthly Run-Rate Profit</div>
+                    <div className="muted">
+                      Estimated Monthly Run-Rate Profit
+                    </div>
                     <strong>
                       {formatInr(
                         summary.finance.profitability.estimatedRunRateProfitInr,
@@ -941,11 +953,13 @@ export default function FounderPanel({
                       )}{" "}
                       [Payroll{" "}
                       {formatInr(
-                        summary.finance.profitability.estimatedMonthlyPayrollInr,
+                        summary.finance.profitability
+                          .estimatedMonthlyPayrollInr,
                       )}{" "}
                       + Tools{" "}
                       {formatInr(
-                        summary.finance.profitability.estimatedMonthlyToolCostInr,
+                        summary.finance.profitability
+                          .estimatedMonthlyToolCostInr,
                       )}{" "}
                       + Overhead{" "}
                       {formatInr(
@@ -1009,7 +1023,10 @@ export default function FounderPanel({
                           summary.finance.concentration.riskLevel,
                         )}`}
                       >
-                        {summary.finance.concentration.riskLevel.replace("_", " ")}
+                        {summary.finance.concentration.riskLevel.replace(
+                          "_",
+                          " ",
+                        )}
                       </span>
                     </div>
                     <div className="muted">
@@ -1057,7 +1074,10 @@ export default function FounderPanel({
                 </div>
 
                 {summary.finance.renewals.items.length > 0 && (
-                  <div className="gtm-table-wrap" style={{ marginTop: "0.75rem" }}>
+                  <div
+                    className="gtm-table-wrap"
+                    style={{ marginTop: "0.75rem" }}
+                  >
                     <table>
                       <thead>
                         <tr>
@@ -1090,7 +1110,9 @@ export default function FounderPanel({
                                   : `${r.daysRemaining}d`}
                             </td>
                             <td className="gtm-cell-nowrap">
-                              <span className={`gtm-badge ${pillTone(r.status)}`}>
+                              <span
+                                className={`gtm-badge ${pillTone(r.status)}`}
+                              >
                                 {r.status}
                               </span>
                             </td>
@@ -1148,7 +1170,10 @@ export default function FounderPanel({
                 {summary.finance.profitability.byClient.length === 0 ? (
                   <p className="muted">No non-Lab client workspaces yet.</p>
                 ) : (
-                  <div className="gtm-table-wrap" style={{ marginTop: "0.5rem" }}>
+                  <div
+                    className="gtm-table-wrap"
+                    style={{ marginTop: "0.5rem" }}
+                  >
                     <table>
                       <thead>
                         <tr>
@@ -1202,13 +1227,19 @@ export default function FounderPanel({
               </div>
 
               <div className="panel">
-                <h3>Profitability by Manager (Fractional Attribution, No Double Count)</h3>
+                <h3>
+                  Profitability by Manager (Fractional Attribution, No Double
+                  Count)
+                </h3>
                 {summary.finance.profitability.byManager.length === 0 ? (
                   <p className="muted">
                     No active managers or assigned clients yet.
                   </p>
                 ) : (
-                  <div className="gtm-table-wrap" style={{ marginTop: "0.5rem" }}>
+                  <div
+                    className="gtm-table-wrap"
+                    style={{ marginTop: "0.5rem" }}
+                  >
                     <table>
                       <thead>
                         <tr>
@@ -1337,7 +1368,9 @@ export default function FounderPanel({
                         >
                           <option value="staff">Staff</option>
                           {handoffDraft.mode === "assisted" && (
-                            <option value="client">Client (Assisted GTM)</option>
+                            <option value="client">
+                              Client (Assisted GTM)
+                            </option>
                           )}
                         </select>
                       </label>
@@ -1382,7 +1415,7 @@ export default function FounderPanel({
 
                 {summary.health.clients.length === 0 ? (
                   <p className="muted" style={{ marginTop: "0.75rem" }}>
-                    No non-Lab clients exist yet. Convert a Growth Lab proposal
+                    No client workspaces exist yet. Convert an agency proposal
                     or onboard a client to track portfolio health.
                   </p>
                 ) : (
@@ -1419,7 +1452,10 @@ export default function FounderPanel({
                         </div>
 
                         {client.evidence.length > 0 && (
-                          <div className="muted" style={{ marginTop: "0.45rem" }}>
+                          <div
+                            className="muted"
+                            style={{ marginTop: "0.45rem" }}
+                          >
                             {client.evidence.join(" · ")}
                           </div>
                         )}
@@ -1513,7 +1549,9 @@ export default function FounderPanel({
 
                 {summary.health.clients.length > 0 && (
                   <details style={{ marginTop: "0.9rem" }}>
-                    <summary>Log Admin-Only Client Satisfaction Check-in</summary>
+                    <summary>
+                      Log Admin-Only Client Satisfaction Check-in
+                    </summary>
                     <form onSubmit={handleLogCheckin} className="gtm">
                       <div className="fields">
                         <label>
@@ -1539,7 +1577,9 @@ export default function FounderPanel({
                             <option value="4">4 — Satisfied</option>
                             <option value="3">3 — Neutral / watch</option>
                             <option value="2">2 — Friction / unhappy</option>
-                            <option value="1">1 — Escalation / churn risk</option>
+                            <option value="1">
+                              1 — Escalation / churn risk
+                            </option>
                           </select>
                         </label>
                       </div>
@@ -1609,7 +1649,10 @@ export default function FounderPanel({
                   </div>
                 </div>
 
-                <div className="gtm-table-wrap" style={{ marginTop: "0.75rem" }}>
+                <div
+                  className="gtm-table-wrap"
+                  style={{ marginTop: "0.75rem" }}
+                >
                   <table>
                     <thead>
                       <tr>
@@ -1653,7 +1696,9 @@ export default function FounderPanel({
                               {formatPct(m.utilizationPct)}
                             </td>
                             <td className="gtm-cell-nowrap">
-                              <span className={`gtm-badge ${pillTone(m.status)}`}>
+                              <span
+                                className={`gtm-badge ${pillTone(m.status)}`}
+                              >
                                 {m.status}
                               </span>
                             </td>
@@ -1807,9 +1852,10 @@ export default function FounderPanel({
                         {formatInr(simulation.projected.totalOperatingCostInr)}
                       </strong>
                       <div className="muted">
-                        Payroll {formatInr(simulation.projected.payrollCostInr)} ·
-                        Tools {formatInr(simulation.projected.aiToolCostInr)} ·
-                        Overhead {formatInr(simulation.projected.fixedOverheadInr)}
+                        Payroll {formatInr(simulation.projected.payrollCostInr)}{" "}
+                        · Tools {formatInr(simulation.projected.aiToolCostInr)}{" "}
+                        · Overhead{" "}
+                        {formatInr(simulation.projected.fixedOverheadInr)}
                       </div>
                     </div>
                     <div>
@@ -1828,11 +1874,12 @@ export default function FounderPanel({
                         </span>
                       </div>
                       <div className="muted">
-                        Floor {summary.assumptions.floorGrossMarginPct}% · Target{" "}
-                        {summary.assumptions.targetGrossMarginPct}%
-                        {simulation.projected.breakEvenNewClientsAtAvgRetainer !==
-                          null &&
-                        simulation.projected.breakEvenNewClientsAtAvgRetainer > 0
+                        Floor {summary.assumptions.floorGrossMarginPct}% ·
+                        Target {summary.assumptions.targetGrossMarginPct}%
+                        {simulation.projected
+                          .breakEvenNewClientsAtAvgRetainer !== null &&
+                        simulation.projected.breakEvenNewClientsAtAvgRetainer >
+                          0
                           ? ` · Needs +${simulation.projected.breakEvenNewClientsAtAvgRetainer} client(s) to break even`
                           : ""}
                       </div>

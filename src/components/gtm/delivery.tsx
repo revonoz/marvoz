@@ -96,9 +96,9 @@ export default function DeliveryPanel({
   const [approvalDue, setApprovalDue] = useState("");
   const [approvalNote, setApprovalNote] = useState("");
   const [approvalCopy, setApprovalCopy] = useState("");
-  const [approvalReplies, setApprovalReplies] = useState<Record<string, string>>(
-    {},
-  );
+  const [approvalReplies, setApprovalReplies] = useState<
+    Record<string, string>
+  >({});
   const [approvalResolutions, setApprovalResolutions] = useState<
     Record<string, string>
   >({});
@@ -147,7 +147,9 @@ export default function DeliveryPanel({
       .catch((err) => {
         if (!cancelled) {
           setLocalError(
-            err instanceof Error ? err.message : "Failed to load delivery state.",
+            err instanceof Error
+              ? err.message
+              : "Failed to load delivery state.",
           );
         }
       });
@@ -352,11 +354,7 @@ export default function DeliveryPanel({
   async function handleCreateApproval(e: React.FormEvent) {
     e.preventDefault();
     let assetKind:
-      | "message"
-      | "proposal"
-      | "campaign_template"
-      | "target_copy"
-      | undefined;
+      "message" | "proposal" | "campaign_template" | "target_copy" | undefined;
     let assetId = "";
     if (approvalAssetValue === "campaign_template") {
       assetKind = "campaign_template";
@@ -510,10 +508,10 @@ export default function DeliveryPanel({
                     <strong>Managed (Internal Agency Workspace)</strong>
                   </div>
                   <p className="muted mt-1 text-xs">
-                    Marvoz Growth Lab stays in internal Managed mode so external
-                    client tasks and Assisted portal workflows cannot target Lab.
-                    External client engagements continue to support both Managed
-                    GTM and Assisted GTM.
+                    Marvoz Agency stays in internal Managed mode so external
+                    client tasks and Assisted portal workflows cannot target
+                    agency workspaces. External client engagements support both
+                    Managed GTM and Assisted GTM.
                   </p>
                 </div>
               ) : (
@@ -541,7 +539,7 @@ export default function DeliveryPanel({
                 </span>
                 <p className="muted mt-1 text-xs">
                   {isGrowthLab
-                    ? "Leave all unchecked to keep Marvoz Growth Lab admin-only. Managers have no access unless explicitly selected here."
+                    ? "Leave all unchecked to keep Marvoz Agency admin-only. Managers have no access unless explicitly selected here."
                     : "Leave all unchecked to allow every active manager. Select specific managers to restrict this client to that team."}
                 </p>
                 {deliveryState && deliveryState.managers.length > 0 ? (
@@ -604,9 +602,7 @@ export default function DeliveryPanel({
             <div>
               <strong>Assigned Team:</strong>{" "}
               {deliveryState?.assignedManagers.length
-                ? deliveryState.assignedManagers
-                    .map((m) => m.label)
-                    .join(", ")
+                ? deliveryState.assignedManagers.map((m) => m.label).join(", ")
                 : isGrowthLab
                   ? "Admin-only (explicit assignment required)"
                   : "All active managers"}
@@ -624,196 +620,198 @@ export default function DeliveryPanel({
         <section className="panel space-y-2">
           <div className="row justify-between">
             <h3>Client Portal Invitations</h3>
-            <span className={badgeClass("neutral")}>Disabled for Growth Lab</span>
+            <span className={badgeClass("neutral")}>Internal Workspace</span>
           </div>
           <p className="muted text-sm">
-            Marvoz Growth Lab is a private internal agency workspace. External
-            client portal invitations, client onboarding, and external client
-            identities are disabled. Use team assignment above to grant specific
-            managers access.
+            Marvoz Agency is a private internal workspace. External client
+            portal invitations, onboarding links, and external client logins are
+            disabled here. Use team assignment above to grant specific managers
+            access.
           </p>
         </section>
       ) : (
-      <section className="panel space-y-4">
-        <div className="row justify-between">
-          <div>
-            <h3>Client Portal Invitations</h3>
-            <p className="muted">
-              Separate client portal at{" "}
-              <a
-                href={deliveryState?.portalPath || "/portal"}
-                target="_blank"
-                rel="noreferrer"
-                className="font-mono underline"
-              >
-                {deliveryState?.portalPath || "/portal"}
-              </a>
-              . Codes are never placed in URLs and exchange for HttpOnly session
-              cookies.
-            </p>
+        <section className="panel space-y-4">
+          <div className="row justify-between">
+            <div>
+              <h3>Client Portal Invitations</h3>
+              <p className="muted">
+                Separate client portal at{" "}
+                <a
+                  href={deliveryState?.portalPath || "/portal"}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-mono underline"
+                >
+                  {deliveryState?.portalPath || "/portal"}
+                </a>
+                . Codes are never placed in URLs and exchange for HttpOnly
+                session cookies.
+              </p>
+            </div>
           </div>
-        </div>
 
-        {issuedInvite && (
-          <div className="space-y-2 rounded-xl border border-[#143D32]/30 bg-[#143D32]/5 p-4 text-sm">
-            <div className="row justify-between">
-              <strong className="text-[#143D32]">
-                One-time invitation code for {issuedInvite.label}
-              </strong>
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard?.writeText(issuedInvite.code);
-                  setCopiedCode(true);
-                }}
-              >
-                {copiedCode ? "Copied" : "Copy Code"}
+          {issuedInvite && (
+            <div className="space-y-2 rounded-xl border border-[#143D32]/30 bg-[#143D32]/5 p-4 text-sm">
+              <div className="row justify-between">
+                <strong className="text-[#143D32]">
+                  One-time invitation code for {issuedInvite.label}
+                </strong>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(issuedInvite.code);
+                    setCopiedCode(true);
+                  }}
+                >
+                  {copiedCode ? "Copied" : "Copy Code"}
+                </button>
+              </div>
+              <div className="font-mono text-base font-semibold tracking-wider text-[#181C1B]">
+                {issuedInvite.code}
+              </div>
+              <p className="muted text-xs">
+                Share this code directly with the client and instruct them to
+                sign in at <code>{issuedInvite.portalPath}</code>. Expires{" "}
+                {formatDate(issuedInvite.expiresAt)}. Only a cryptographic hash
+                is stored — this code cannot be viewed again.
+              </p>
+            </div>
+          )}
+
+          <form onSubmit={handleCreateInvite} className="space-y-3">
+            <div className="fields">
+              <label>
+                Recipient / Invite Label
+                <input
+                  type="text"
+                  value={inviteLabel}
+                  onChange={(e) => setInviteLabel(e.target.value)}
+                  placeholder="e.g. Acme VP Sales"
+                  maxLength={80}
+                  required
+                  disabled={busy}
+                />
+              </label>
+              <label>
+                Contact Email (optional, staff note)
+                <input
+                  type="email"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="client@company.com"
+                  disabled={busy}
+                />
+              </label>
+              <label>
+                Expires In (days)
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={inviteDays}
+                  onChange={(e) => setInviteDays(e.target.value)}
+                  required
+                  disabled={busy}
+                />
+              </label>
+              <label>
+                Max Redemptions (optional)
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={inviteMaxUses}
+                  onChange={(e) => setInviteMaxUses(e.target.value)}
+                  placeholder="Unlimited until expiry"
+                  disabled={busy}
+                />
+              </label>
+            </div>
+            <div className="row">
+              <button type="submit" className="primary" disabled={busy}>
+                Generate Portal Invite
               </button>
             </div>
-            <div className="font-mono text-base font-semibold tracking-wider text-[#181C1B]">
-              {issuedInvite.code}
-            </div>
-            <p className="muted text-xs">
-              Share this code directly with the client and instruct them to sign
-              in at <code>{issuedInvite.portalPath}</code>. Expires{" "}
-              {formatDate(issuedInvite.expiresAt)}. Only a cryptographic hash is
-              stored — this code cannot be viewed again.
-            </p>
-          </div>
-        )}
+          </form>
 
-        <form onSubmit={handleCreateInvite} className="space-y-3">
-          <div className="fields">
-            <label>
-              Recipient / Invite Label
-              <input
-                type="text"
-                value={inviteLabel}
-                onChange={(e) => setInviteLabel(e.target.value)}
-                placeholder="e.g. Acme VP Sales"
-                maxLength={80}
-                required
-                disabled={busy}
-              />
-            </label>
-            <label>
-              Contact Email (optional, staff note)
-              <input
-                type="email"
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="client@company.com"
-                disabled={busy}
-              />
-            </label>
-            <label>
-              Expires In (days)
-              <input
-                type="number"
-                min={1}
-                max={365}
-                value={inviteDays}
-                onChange={(e) => setInviteDays(e.target.value)}
-                required
-                disabled={busy}
-              />
-            </label>
-            <label>
-              Max Redemptions (optional)
-              <input
-                type="number"
-                min={1}
-                max={100}
-                value={inviteMaxUses}
-                onChange={(e) => setInviteMaxUses(e.target.value)}
-                placeholder="Unlimited until expiry"
-                disabled={busy}
-              />
-            </label>
-          </div>
-          <div className="row">
-            <button type="submit" className="primary" disabled={busy}>
-              Generate Portal Invite
-            </button>
-          </div>
-        </form>
-
-        <div className="overflow-x-auto">
-          <table>
-            <thead>
-              <tr>
-                <th>Label</th>
-                <th>Code Preview</th>
-                <th>Status</th>
-                <th>Uses / Sessions</th>
-                <th>Expires</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {deliveryState?.invites.length ? (
-                deliveryState.invites.map((inv) => (
-                  <tr key={inv.id}>
-                    <td>
-                      <div className="font-medium">{inv.label}</div>
-                      {inv.contactEmail && (
-                        <div className="muted text-xs">{inv.contactEmail}</div>
-                      )}
-                    </td>
-                    <td className="font-mono text-xs">{inv.codePreview}</td>
-                    <td>
-                      <span
-                        className={badgeClass(
-                          inv.status === "active"
-                            ? "green"
-                            : inv.status === "revoked"
-                              ? "red"
-                              : "amber",
+          <div className="overflow-x-auto">
+            <table>
+              <thead>
+                <tr>
+                  <th>Label</th>
+                  <th>Code Preview</th>
+                  <th>Status</th>
+                  <th>Uses / Sessions</th>
+                  <th>Expires</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {deliveryState?.invites.length ? (
+                  deliveryState.invites.map((inv) => (
+                    <tr key={inv.id}>
+                      <td>
+                        <div className="font-medium">{inv.label}</div>
+                        {inv.contactEmail && (
+                          <div className="muted text-xs">
+                            {inv.contactEmail}
+                          </div>
                         )}
-                      >
-                        {inv.status}
-                      </span>
-                    </td>
-                    <td className="text-xs">
-                      {inv.usesCount}
-                      {inv.maxUses !== null ? ` / ${inv.maxUses}` : ""} uses ·{" "}
-                      {inv.activeSessionsCount} active
-                    </td>
-                    <td className="text-xs">{formatDate(inv.expiresAt)}</td>
-                    <td>
-                      {inv.status !== "revoked" ? (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            void exec(
-                              "revoke_invite",
-                              { inviteId: inv.id },
-                              `Revoked invite "${inv.label}" and ended active sessions.`,
-                            )
-                          }
+                      </td>
+                      <td className="font-mono text-xs">{inv.codePreview}</td>
+                      <td>
+                        <span
+                          className={badgeClass(
+                            inv.status === "active"
+                              ? "green"
+                              : inv.status === "revoked"
+                                ? "red"
+                                : "amber",
+                          )}
                         >
-                          Revoke
-                        </button>
-                      ) : (
-                        <span className="muted text-xs">
-                          Revoked {formatDate(inv.revokedAt)}
+                          {inv.status}
                         </span>
-                      )}
+                      </td>
+                      <td className="text-xs">
+                        {inv.usesCount}
+                        {inv.maxUses !== null ? ` / ${inv.maxUses}` : ""} uses ·{" "}
+                        {inv.activeSessionsCount} active
+                      </td>
+                      <td className="text-xs">{formatDate(inv.expiresAt)}</td>
+                      <td>
+                        {inv.status !== "revoked" ? (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void exec(
+                                "revoke_invite",
+                                { inviteId: inv.id },
+                                `Revoked invite "${inv.label}" and ended active sessions.`,
+                              )
+                            }
+                          >
+                            Revoke
+                          </button>
+                        ) : (
+                          <span className="muted text-xs">
+                            Revoked {formatDate(inv.revokedAt)}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={6} className="muted">
+                      No client portal invitations issued yet.
                     </td>
                   </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={6} className="muted">
-                    No client portal invitations issued yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
       )}
 
       {/* 3. Approval Requests (Targets & Copy) */}
@@ -828,11 +826,7 @@ export default function DeliveryPanel({
             </p>
           </div>
           <div className="row">
-            <button
-              type="button"
-              onClick={() => go("engage")}
-              disabled={busy}
-            >
+            <button type="button" onClick={() => go("engage")} disabled={busy}>
               Open Engage
             </button>
             <button type="button" onClick={() => go("sales")} disabled={busy}>
@@ -859,9 +853,7 @@ export default function DeliveryPanel({
               <select
                 value={approvalCategory}
                 onChange={(e) =>
-                  setApprovalCategory(
-                    e.target.value as typeof approvalCategory,
-                  )
+                  setApprovalCategory(e.target.value as typeof approvalCategory)
                 }
                 disabled={busy}
               >
@@ -1060,7 +1052,9 @@ export default function DeliveryPanel({
                             [{entry.role}] {entry.by}:
                           </span>{" "}
                           {entry.text}{" "}
-                          <span className="muted">({formatDate(entry.at)})</span>
+                          <span className="muted">
+                            ({formatDate(entry.at)})
+                          </span>
                         </div>
                       ))}
                     </div>
@@ -1445,7 +1439,9 @@ export default function DeliveryPanel({
                             [{entry.role}] {entry.by}:
                           </span>{" "}
                           {entry.text}{" "}
-                          <span className="muted">({formatDate(entry.at)})</span>
+                          <span className="muted">
+                            ({formatDate(entry.at)})
+                          </span>
                         </div>
                       ))}
                     </div>

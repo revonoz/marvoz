@@ -50,15 +50,17 @@ const REFERRAL_STATUSES: readonly ReferralStatus[] = [
   "paused",
 ];
 
-const EXTERNAL_CONSENT_EVIDENCE_TYPES: readonly ExternalConsentEvidenceType[] = [
-  "signed_email",
-  "signed_pdf",
-  "contract_clause",
-  "recorded_call",
-  "written_message",
-];
+const EXTERNAL_CONSENT_EVIDENCE_TYPES: readonly ExternalConsentEvidenceType[] =
+  [
+    "signed_email",
+    "signed_pdf",
+    "contract_clause",
+    "recorded_call",
+    "written_message",
+  ];
 
-type ProofTab = "overview" | "assets" | "portfolio" | "benchmarks" | "referrals";
+type ProofTab =
+  "overview" | "assets" | "portfolio" | "benchmarks" | "referrals";
 type TimelineFilter =
   | "all"
   | "audit"
@@ -321,7 +323,9 @@ export default function ProofPanel({
       .catch((err) => {
         if (cancelled) return;
         setLocalError(
-          err instanceof Error ? err.message : "Unable to load proof workspace.",
+          err instanceof Error
+            ? err.message
+            : "Unable to load proof workspace.",
         );
       });
 
@@ -363,7 +367,10 @@ export default function ProofPanel({
     setLocalError(null);
     setNotice(null);
     try {
-      const res = (await run(action, payload)) as Record<string, unknown> | null;
+      const res = (await run(action, payload)) as Record<
+        string,
+        unknown
+      > | null;
       if (res && typeof res === "object" && "summary" in res) {
         const nextSummary = res.summary as ProofSummaryPayload;
         setSummary(nextSummary);
@@ -551,8 +558,7 @@ export default function ProofPanel({
       format,
     });
     const exp = res?.export as
-      | { filename: string; mimeType: string; content: string }
-      | undefined;
+      { filename: string; mimeType: string; content: string } | undefined;
     if (exp) {
       triggerDownload(exp.filename, exp.mimeType, exp.content);
       setExportPreview({ filename: exp.filename, content: exp.content });
@@ -566,8 +572,7 @@ export default function ProofPanel({
   ) {
     const res = await execAction(action, { format });
     const exp = res?.export as
-      | { filename: string; mimeType: string; content: string }
-      | undefined;
+      { filename: string; mimeType: string; content: string } | undefined;
     if (exp) {
       triggerDownload(exp.filename, exp.mimeType, exp.content);
       setNotice(`Downloaded ${exp.filename}.`);
@@ -634,7 +639,9 @@ export default function ProofPanel({
         notes: partnerNotes.trim(),
         createTask: partnerCreateTask,
       },
-      editingPartnerId ? "Referral partner updated." : "Referral partner added.",
+      editingPartnerId
+        ? "Referral partner updated."
+        : "Referral partner added.",
     );
     if (res) resetPartnerForm();
   }
@@ -647,7 +654,9 @@ export default function ProofPanel({
             {localError}
           </div>
         ) : (
-          <p className="muted">Loading proof evidence, timeline, and consent status…</p>
+          <p className="muted">
+            Loading proof evidence, timeline, and consent status…
+          </p>
         )}
       </div>
     );
@@ -713,7 +722,7 @@ export default function ProofPanel({
           </div>
           <div className="row">
             {summary.isGrowthLab ? (
-              <span className="gtm-badge">Growth Lab</span>
+              <span className="gtm-badge">Marvoz Agency</span>
             ) : null}
             <button
               type="button"
@@ -796,8 +805,8 @@ export default function ProofPanel({
             {activeSuggestions.length === 0 ? (
               <p className="muted" style={{ marginTop: "0.5rem" }}>
                 No new proof milestones triggered yet. Complete audits, qualify
-                accounts, run experiments, hold buyer meetings, or close deals to
-                surface timely proof recommendations.
+                accounts, run experiments, hold buyer meetings, or close deals
+                to surface timely proof recommendations.
               </p>
             ) : (
               <div
@@ -1292,7 +1301,10 @@ export default function ProofPanel({
             <>
               <div className="panel">
                 <h3>Engagement Proof Assets ({summary.assets.length})</h3>
-                <div className="gtm-table-wrap" style={{ marginTop: "0.65rem" }}>
+                <div
+                  className="gtm-table-wrap"
+                  style={{ marginTop: "0.65rem" }}
+                >
                   <table>
                     <thead>
                       <tr>
@@ -1585,10 +1597,7 @@ export default function ProofPanel({
                           >
                             Send Portal Consent Request
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => go("delivery")}
-                          >
+                          <button type="button" onClick={() => go("delivery")}>
                             Open Delivery / Portal Invites
                           </button>
                         </div>
@@ -1792,7 +1801,9 @@ export default function ProofPanel({
 
                     {exportPreview ? (
                       <details open>
-                        <summary>Exported preview: {exportPreview.filename}</summary>
+                        <summary>
+                          Exported preview: {exportPreview.filename}
+                        </summary>
                         <pre
                           style={{
                             whiteSpace: "pre-wrap",
@@ -2248,8 +2259,13 @@ export default function ProofPanel({
               </div>
 
               {summary.benchmarks.industryCohorts.length > 0 ? (
-                <div style={{ marginTop: "1rem", display: "grid", gap: "0.75rem" }}>
-                  <h3>Industry Cohorts (Threshold ≥ {summary.benchmarks.minCohortThreshold})</h3>
+                <div
+                  style={{ marginTop: "1rem", display: "grid", gap: "0.75rem" }}
+                >
+                  <h3>
+                    Industry Cohorts (Threshold ≥{" "}
+                    {summary.benchmarks.minCohortThreshold})
+                  </h3>
                   {summary.benchmarks.industryCohorts.map((bucket) => (
                     <details key={bucket.industry}>
                       <summary>
@@ -2329,7 +2345,12 @@ export default function ProofPanel({
           </div>
 
           <div className="panel">
-            <details open={Boolean(editingPartnerId) || summary.referralPartners.length === 0}>
+            <details
+              open={
+                Boolean(editingPartnerId) ||
+                summary.referralPartners.length === 0
+              }
+            >
               <summary>
                 {editingPartnerId
                   ? "Edit referral partner"

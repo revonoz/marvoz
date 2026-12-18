@@ -19,9 +19,11 @@ import {
   Gauge,
   GitBranch,
   Handshake,
+  Home,
   KeyRound,
   Layers,
   Receipt,
+  Settings2,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -49,6 +51,7 @@ export type StaffNavItem = {
   href: string;
   icon: LucideIcon;
   workspace: WorkspaceId;
+  subGroup?: "inbound";
   preserveClientId?: "none" | "nonLab" | "any";
   gtmSections?: readonly SectionKey[];
   commandTabs?: readonly string[];
@@ -90,7 +93,7 @@ export function buildStaffWorkspaces(
   if (isAdmin) {
     businessItems.push({
       id: "founder",
-      label: "Founder KPIs",
+      label: "Agency KPIs",
       href: `${gtmBase}?section=founder`,
       icon: TrendingUp,
       workspace: "business",
@@ -102,7 +105,7 @@ export function buildStaffWorkspaces(
     businessItems.push(
       {
         id: "acquisition",
-        label: "Acquisition",
+        label: "Agency Leads",
         href: `${gtmBase}?section=acquisition`,
         icon: UserPlus,
         workspace: "business",
@@ -123,7 +126,7 @@ export function buildStaffWorkspaces(
   if (isAdmin) {
     businessItems.push({
       id: "pricing",
-      label: "Pricing & Proposals",
+      label: "Proposals & Pricing",
       href: `${gtmBase}?section=pricing`,
       icon: Receipt,
       workspace: "business",
@@ -134,7 +137,7 @@ export function buildStaffWorkspaces(
   businessItems.push(
     {
       id: "proof",
-      label: "Case Studies & Proof",
+      label: "Case Studies",
       href: `${gtmBase}?section=proof`,
       icon: Award,
       workspace: "business",
@@ -147,6 +150,7 @@ export function buildStaffWorkspaces(
       href: `${basePath}/prospects`,
       icon: Building2,
       workspace: "business",
+      subGroup: "inbound",
     },
     {
       id: "enquiries",
@@ -154,6 +158,7 @@ export function buildStaffWorkspaces(
       href: `${basePath}/enquiries`,
       icon: Users,
       workspace: "business",
+      subGroup: "inbound",
     },
     {
       id: "reports",
@@ -161,27 +166,28 @@ export function buildStaffWorkspaces(
       href: `${basePath}/reports`,
       icon: FileSearch,
       workspace: "business",
+      subGroup: "inbound",
     },
   );
 
   const operationsItems: StaffNavItem[] = [
     {
       id: "campaigns",
-      label: "Client Campaigns",
+      label: "Campaigns",
       href: `${basePath}/campaigns`,
       icon: Target,
       workspace: "operations",
     },
     {
       id: "onboarding",
-      label: "Client Onboarding",
+      label: "Onboarding",
       href: `${basePath}/onboarding`,
       icon: ClipboardList,
       workspace: "operations",
     },
     {
       id: "strategy",
-      label: "Strategy & Demand",
+      label: "Strategy & Research",
       href: `${gtmBase}?section=dna`,
       icon: Compass,
       workspace: "operations",
@@ -190,7 +196,7 @@ export function buildStaffWorkspaces(
     },
     {
       id: "pipeline",
-      label: "Pipeline & Deal Rooms",
+      label: "Outreach & Deals",
       href: `${gtmBase}?section=sales`,
       icon: Handshake,
       workspace: "operations",
@@ -199,12 +205,12 @@ export function buildStaffWorkspaces(
     },
     {
       id: "delivery",
-      label: "Revenue & Delivery",
+      label: "Portal & Billing",
       href: `${gtmBase}?section=delivery`,
       icon: Layers,
       workspace: "operations",
       preserveClientId: "nonLab",
-      gtmSections: ["revenue", "delivery"],
+      gtmSections: ["delivery", "revenue"],
     },
     {
       id: "research",
@@ -213,19 +219,12 @@ export function buildStaffWorkspaces(
       icon: Sparkles,
       workspace: "operations",
     },
-    {
-      id: "invites",
-      label: "Invite Codes",
-      href: `${basePath}/invites`,
-      icon: KeyRound,
-      workspace: "operations",
-    },
   ];
 
   const platformItems: StaffNavItem[] = [
     {
       id: "command-ai",
-      label: "AI Command Center",
+      label: "AI Command",
       href: `${gtmBase}?section=command&tab=ai`,
       icon: Bot,
       workspace: "platform",
@@ -260,34 +259,41 @@ export function buildStaffWorkspaces(
       icon: Database,
       workspace: "platform",
     },
+    {
+      id: "invites",
+      label: "Invite Codes",
+      href: `${basePath}/invites`,
+      icon: KeyRound,
+      workspace: "platform",
+    },
   ];
 
   if (isAdmin) {
     platformItems.push(
       {
         id: "managers",
-        label: "Manager Access",
+        label: "Team Access",
         href: "/admin/managers",
         icon: ShieldCheck,
         workspace: "platform",
       },
       {
         id: "business",
-        label: "Business & Services",
+        label: "Business Setup",
         href: "/admin/business",
         icon: Briefcase,
         workspace: "platform",
       },
       {
         id: "limits",
-        label: "Usage & Limits",
+        label: "Usage Limits",
         href: "/admin/limits",
         icon: Gauge,
         workspace: "platform",
       },
       {
         id: "ai",
-        label: "AI & API Settings",
+        label: "AI & API Keys",
         href: "/admin/ai",
         icon: SlidersHorizontal,
         workspace: "platform",
@@ -303,26 +309,26 @@ export function buildStaffWorkspaces(
 
   return [
     {
-      id: "business",
-      title: "Marvoz Business",
-      shortTitle: "Business",
-      subtitle: "Agency growth",
-      landingHref: businessLanding,
-      items: businessItems,
-    },
-    {
       id: "operations",
-      title: "Client Operations",
-      shortTitle: "Client Ops",
-      subtitle: "Service delivery",
+      title: "Client Work",
+      shortTitle: "Client Work",
+      subtitle: "Delivery & pipeline",
       landingHref: `${basePath}/campaigns`,
       items: operationsItems,
     },
     {
+      id: "business",
+      title: "Our Agency",
+      shortTitle: "Our Agency",
+      subtitle: "Marvoz growth",
+      landingHref: businessLanding,
+      items: businessItems,
+    },
+    {
       id: "platform",
-      title: "Platform Management",
-      shortTitle: "Platform",
-      subtitle: isAdmin ? "AI, team & settings" : "AI, workflows & vendors",
+      title: "Settings & AI",
+      shortTitle: "Settings & AI",
+      subtitle: isAdmin ? "AI, team & config" : "AI, vendors & invites",
       landingHref: `${gtmBase}?section=command&tab=ai`,
       items: platformItems,
     },
@@ -371,7 +377,11 @@ function buildNavHref(
   currentSection: SectionKey | null,
   growthLabId: string | null,
 ): string {
-  if (!currentClientId || !item.preserveClientId || item.preserveClientId === "none") {
+  if (
+    !currentClientId ||
+    !item.preserveClientId ||
+    item.preserveClientId === "none"
+  ) {
     return item.href;
   }
   if (item.preserveClientId === "nonLab") {
@@ -384,6 +394,15 @@ function buildNavHref(
   }
   const sep = item.href.includes("?") ? "&" : "?";
   return `${item.href}${sep}clientId=${encodeURIComponent(currentClientId)}`;
+}
+
+function isOverviewPath(pathname: string, basePath: StaffBasePath): boolean {
+  const overviewPath = `${basePath}/overview`;
+  return (
+    pathname === basePath ||
+    pathname === overviewPath ||
+    pathname.startsWith(overviewPath + "/")
+  );
 }
 
 function isHelpPath(pathname: string, basePath: StaffBasePath): boolean {
@@ -419,14 +438,24 @@ export function StaffActiveSubtitle({
 }) {
   const pathname = usePathname() || basePath;
   const searchParams = useSearchParams();
+  if (isOverviewPath(pathname, basePath)) {
+    return <>Today Overview</>;
+  }
   if (isHelpPath(pathname, basePath)) {
-    return <>Knowledge Base</>;
+    return <>Help Guide</>;
   }
   const workspaces = buildStaffWorkspaces(role, basePath, hasLabAccess);
 
   for (const ws of workspaces) {
     const matched = ws.items.find((item) =>
-      isNavItemActive(item, pathname, searchParams, basePath, role, growthLabId),
+      isNavItemActive(
+        item,
+        pathname,
+        searchParams,
+        basePath,
+        role,
+        growthLabId,
+      ),
     );
     if (matched) {
       return (
@@ -454,14 +483,12 @@ export function StaffNavigationSidebar({
 }) {
   const pathname = usePathname() || basePath;
   const searchParams = useSearchParams();
-  const searchKey = searchParams.toString();
-  const [mobileShowAll, setMobileShowAll] = useState(false);
-
-  useEffect(() => {
-    setMobileShowAll(false);
-  }, [pathname, searchKey]);
 
   const workspaces = buildStaffWorkspaces(role, basePath, hasLabAccess);
+  const operationsWs = workspaces.find((w) => w.id === "operations")!;
+  const businessWs = workspaces.find((w) => w.id === "business")!;
+  const platformWs = workspaces.find((w) => w.id === "platform")!;
+
   const currentClientId = searchParams.get("clientId")?.trim() || "";
   const gtmPath = `${basePath}/gtm`;
   const currentSection =
@@ -474,6 +501,7 @@ export function StaffNavigationSidebar({
         )
       : null;
 
+  const overviewActive = isOverviewPath(pathname, basePath);
   const helpActive = isHelpPath(pathname, basePath);
   const helpHref = buildHelpNavHref(
     basePath,
@@ -482,19 +510,62 @@ export function StaffNavigationSidebar({
     growthLabId,
   );
 
-  let activeWorkspaceId: WorkspaceId | null = null;
-  for (const ws of workspaces) {
-    if (
-      ws.items.some((item) =>
-        isNavItemActive(item, pathname, searchParams, basePath, role, growthLabId),
-      )
-    ) {
-      activeWorkspaceId = ws.id;
-      break;
+  const isInPlatform = platformWs.items.some((item) =>
+    isNavItemActive(item, pathname, searchParams, basePath, role, growthLabId),
+  );
+  const isInBusiness = businessWs.items.some((item) =>
+    isNavItemActive(item, pathname, searchParams, basePath, role, growthLabId),
+  );
+
+  const [settingsOpen, setSettingsOpen] = useState(isInPlatform);
+  useEffect(() => {
+    if (isInPlatform) {
+      setSettingsOpen(true);
     }
-  }
-  if (!activeWorkspaceId && !helpActive) {
-    activeWorkspaceId = "operations";
+  }, [isInPlatform]);
+
+  const activePrimaryMode: "operations" | "business" = isInBusiness
+    ? "business"
+    : "operations";
+  const activeModeWs =
+    activePrimaryMode === "business" ? businessWs : operationsWs;
+
+  const primaryItems = activeModeWs.items.filter((i) => !i.subGroup);
+  const inboundItems = activeModeWs.items.filter(
+    (i) => i.subGroup === "inbound",
+  );
+
+  function renderNavItem(item: StaffNavItem) {
+    const Icon = item.icon;
+    const active = isNavItemActive(
+      item,
+      pathname,
+      searchParams,
+      basePath,
+      role,
+      growthLabId,
+    );
+    const href = buildNavHref(
+      item,
+      currentClientId,
+      currentSection,
+      growthLabId,
+    );
+    return (
+      <Link
+        key={item.id}
+        href={href}
+        aria-current={active ? "page" : undefined}
+        className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs leading-snug transition-colors ${
+          active
+            ? "bg-[#143D32] font-semibold text-white shadow-xs"
+            : "font-medium text-[#181C1B]/85 hover:bg-[#F5F4F0] hover:text-[#143D32]"
+        }`}
+      >
+        <Icon className="h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">{item.label}</span>
+      </Link>
+    );
   }
 
   return (
@@ -502,146 +573,131 @@ export function StaffNavigationSidebar({
       aria-label={navLabel}
       className="space-y-3 rounded-2xl border border-[#DCD9CF] bg-white p-3 shadow-xs lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto"
     >
+      {/* Top Pinned Home Link */}
+      <Link
+        href={`${basePath}/overview`}
+        aria-current={overviewActive ? "page" : undefined}
+        className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs transition-colors ${
+          overviewActive
+            ? "bg-[#143D32] font-semibold text-white shadow-xs"
+            : "border border-[#DCD9CF] bg-[#F5F4F0] font-semibold text-[#181C1B] hover:border-[#6E9B87] hover:bg-white hover:text-[#143D32]"
+        }`}
+      >
+        <Home className="h-3.5 w-3.5 shrink-0" />
+        <span>Today</span>
+      </Link>
+
+      {/* Clean 2-Way Mode Switcher */}
       <div
         role="group"
-        aria-label="Workspaces"
-        className="grid grid-cols-3 gap-1 rounded-xl border border-[#DCD9CF] bg-[#F5F4F0] p-1 lg:grid-cols-1"
+        aria-label="Workspace mode"
+        className="grid grid-cols-2 gap-1 rounded-xl border border-[#DCD9CF] bg-[#F5F4F0] p-1"
       >
-        {workspaces.map((ws) => {
-          const isCurrentWs = ws.id === activeWorkspaceId;
+        {[operationsWs, businessWs].map((ws) => {
+          const isSelected =
+            !overviewActive &&
+            !helpActive &&
+            !isInPlatform &&
+            ws.id === activePrimaryMode;
           return (
             <Link
               key={ws.id}
               href={ws.landingHref}
-              onClick={() => setMobileShowAll(false)}
-              aria-current={isCurrentWs ? "true" : undefined}
-              className={`flex flex-col items-center justify-center rounded-lg px-2 py-1.5 text-center transition-colors lg:items-start lg:px-2.5 lg:text-left ${
-                isCurrentWs
+              aria-current={isSelected ? "true" : undefined}
+              className={`flex items-center justify-center rounded-lg px-2 py-1.5 text-center text-[11px] font-semibold transition-colors ${
+                isSelected
                   ? "bg-[#143D32] text-white shadow-xs"
-                  : "text-[#181C1B]/85 hover:bg-white hover:text-[#143D32]"
+                  : "text-[#181C1B]/80 hover:bg-white hover:text-[#143D32]"
               }`}
             >
-              <span className="whitespace-nowrap text-[11px] font-semibold leading-tight lg:whitespace-normal">
-                <span className="lg:hidden">{ws.shortTitle}</span>
-                <span className="hidden lg:inline">{ws.title}</span>
-              </span>
-              <span
-                className={`hidden text-[10px] leading-tight lg:block ${
-                  isCurrentWs ? "text-white/75" : "text-[#555E5B]"
-                }`}
-              >
-                {ws.subtitle}
-              </span>
+              {ws.title}
             </Link>
           );
         })}
       </div>
 
-      <Link
-        href={helpHref}
-        onClick={() => setMobileShowAll(false)}
-        aria-current={helpActive ? "page" : undefined}
-        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs transition-colors ${
-          helpActive
-            ? "border-[#143D32] bg-[#143D32] font-semibold text-white shadow-xs"
-            : "border-[#DCD9CF] bg-[#F5F4F0] font-semibold text-[#181C1B] hover:border-[#143D32]/45 hover:bg-white hover:text-[#143D32]"
-        }`}
-      >
-        <span className="flex min-w-0 items-center gap-2">
-          <BookOpen
-            className={`h-3.5 w-3.5 shrink-0 ${
-              helpActive ? "text-white" : "text-[#143D32]"
-            }`}
-          />
-          <span className="truncate">Knowledge Base</span>
-        </span>
-        <span
-          className={`shrink-0 font-mono text-[10px] uppercase tracking-[0.08em] ${
-            helpActive ? "text-white/80" : "text-[#555E5B]"
-          }`}
-        >
-          Guide
-        </span>
-      </Link>
+      {/* Active Mode Links ONLY */}
+      <div className="space-y-2.5">
+        <section aria-label={activeModeWs.title} className="space-y-1">
+          <div className="px-2.5 pt-0.5">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#555E5B]">
+              {activeModeWs.title}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1">
+            {primaryItems.map(renderNavItem)}
+          </div>
+        </section>
 
-      <div className="space-y-3">
-        {workspaces.map((ws) => {
-          const isCurrentWs = ws.id === activeWorkspaceId;
-          const hiddenOnMobile = !isCurrentWs && !mobileShowAll;
-          return (
-            <section
-              key={ws.id}
-              aria-label={ws.title}
-              className={hiddenOnMobile ? "hidden lg:block" : "block"}
-            >
-              <div className="flex items-center justify-between px-2.5 pb-1">
-                <span
-                  className={`font-mono text-[10px] font-semibold uppercase tracking-[0.12em] ${
-                    isCurrentWs ? "text-[#143D32]" : "text-[#555E5B]"
-                  }`}
-                >
-                  {ws.title}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1">
-                {ws.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = isNavItemActive(
-                    item,
-                    pathname,
-                    searchParams,
-                    basePath,
-                    role,
-                    growthLabId,
-                  );
-                  const href = buildNavHref(
-                    item,
-                    currentClientId,
-                    currentSection,
-                    growthLabId,
-                  );
-                  return (
-                    <Link
-                      key={item.id}
-                      href={href}
-                      onClick={() => setMobileShowAll(false)}
-                      aria-current={active ? "page" : undefined}
-                      className={`flex items-start gap-2 rounded-xl px-2.5 py-1.5 text-xs leading-snug transition-colors lg:items-center ${
-                        active
-                          ? "bg-[#143D32] font-semibold text-white"
-                          : "font-medium text-[#181C1B]/85 hover:bg-[#F5F4F0] hover:text-[#143D32]"
-                      }`}
-                    >
-                      <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0 lg:mt-0" />
-                      <span className="break-normal">{item.label}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
+        {inboundItems.length > 0 && (
+          <section aria-label="Inbound & Scans" className="space-y-1 pt-1">
+            <div className="px-2.5">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#555E5B]">
+                Inbound &amp; Scans
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1">
+              {inboundItems.map(renderNavItem)}
+            </div>
+          </section>
+        )}
       </div>
 
-      <button
-        type="button"
-        aria-expanded={mobileShowAll}
-        onClick={() => setMobileShowAll((prev) => !prev)}
-        className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#143D32]/25 bg-[#F5F4F0] px-3 py-2 text-xs font-semibold text-[#143D32] hover:border-[#143D32]/50 hover:bg-white lg:hidden"
-      >
-        <span>
-          {mobileShowAll
-            ? activeWorkspaceId
-              ? "Collapse to active workspace"
-              : "Hide workspace routes"
-            : "All workspaces & routes"}
-        </span>
-        <ChevronDown
-          className={`h-3.5 w-3.5 transition-transform ${
-            mobileShowAll ? "rotate-180" : ""
+      {/* Compact Utility Drawer: Settings & AI + Help Guide */}
+      <div className="space-y-1.5 border-t border-[#ECEAE3] pt-2.5">
+        <button
+          type="button"
+          aria-expanded={settingsOpen}
+          onClick={() => setSettingsOpen((prev) => !prev)}
+          className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs font-semibold transition-colors ${
+            isInPlatform
+              ? "bg-[#143D32]/10 text-[#143D32]"
+              : "text-[#181C1B]/85 hover:bg-[#F5F4F0] hover:text-[#143D32]"
           }`}
-        />
-      </button>
+        >
+          <span className="flex items-center gap-2">
+            <Settings2 className="h-3.5 w-3.5 shrink-0" />
+            <span>Settings &amp; AI</span>
+          </span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 transition-transform ${
+              settingsOpen ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+
+        {settingsOpen && (
+          <div className="grid grid-cols-2 gap-1 pl-1 sm:grid-cols-3 lg:grid-cols-1">
+            {platformWs.items.map(renderNavItem)}
+          </div>
+        )}
+
+        <Link
+          href={helpHref}
+          aria-current={helpActive ? "page" : undefined}
+          className={`flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs transition-colors ${
+            helpActive
+              ? "bg-[#143D32] font-semibold text-white shadow-xs"
+              : "font-semibold text-[#181C1B]/85 hover:bg-[#F5F4F0] hover:text-[#143D32]"
+          }`}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <BookOpen
+              className={`h-3.5 w-3.5 shrink-0 ${
+                helpActive ? "text-white" : "text-[#143D32]"
+              }`}
+            />
+            <span className="truncate">Help Guide</span>
+          </span>
+          <span
+            className={`shrink-0 font-mono text-[10px] uppercase tracking-[0.08em] ${
+              helpActive ? "text-white/80" : "text-[#555E5B]"
+            }`}
+          >
+            Docs
+          </span>
+        </Link>
+      </div>
     </nav>
   );
 }

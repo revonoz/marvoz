@@ -42,11 +42,12 @@ const SALES_CAPACITY_OPTIONS: Array<{ value: SalesCapacity; label: string }> = [
   { value: "established_team", label: "Established sales team (5+ reps)" },
 ];
 
-const SALES_READINESS_OPTIONS: Array<{ value: SalesReadiness; label: string }> = [
-  { value: "early", label: "Early (needs ICP, messaging & workflow)" },
-  { value: "developing", label: "Developing (partial CRM & collateral)" },
-  { value: "ready", label: "Ready (CRM, case proof & closing motion live)" },
-];
+const SALES_READINESS_OPTIONS: Array<{ value: SalesReadiness; label: string }> =
+  [
+    { value: "early", label: "Early (needs ICP, messaging & workflow)" },
+    { value: "developing", label: "Developing (partial CRM & collateral)" },
+    { value: "ready", label: "Ready (CRM, case proof & closing motion live)" },
+  ];
 
 const INCENTIVE_TYPE_OPTIONS: Array<{ value: IncentiveType; label: string }> = [
   { value: "none", label: "None" },
@@ -119,7 +120,10 @@ function defaultCommercial(): CommercialTerms {
 function defaultCosts(assumptions?: PricingAssumptions | null): CostInputs {
   const capHrs = assumptions?.managerMonthlyCapacityHours ?? 140;
   const salary = assumptions?.managerMonthlySalaryInr ?? 80_000;
-  const hourly = Math.max(500, Math.round(((salary / Math.max(1, capHrs)) * 1.35) / 50) * 50);
+  const hourly = Math.max(
+    500,
+    Math.round(((salary / Math.max(1, capHrs)) * 1.35) / 50) * 50,
+  );
   return {
     deliveryHoursPerMonth: assumptions?.managedHoursPerClient ?? 32,
     hourlyCostInr: hourly,
@@ -169,9 +173,12 @@ function simulateLive(params: {
   business: BusinessInputs;
   hasApprovedAudit: boolean;
 }): ProfitabilitySimulation {
-  const { mode, commercial, costs, capacity, business, hasApprovedAudit } = params;
+  const { mode, commercial, costs, capacity, business, hasApprovedAudit } =
+    params;
   const duration = Math.max(1, commercial.durationMonths);
-  const monthlyLaborCostInr = Math.round(costs.deliveryHoursPerMonth * costs.hourlyCostInr);
+  const monthlyLaborCostInr = Math.round(
+    costs.deliveryHoursPerMonth * costs.hourlyCostInr,
+  );
   const nonLabor =
     costs.aiEnrichmentCostInr +
     costs.toolsCostInr +
@@ -181,7 +188,9 @@ function simulateLive(params: {
   const monthlyDirectCostInr = monthlyLaborCostInr + nonLabor;
   const setupLaborCostInr = Math.round(costs.setupHours * costs.hourlyCostInr);
   const amortizedSetupCostInr = Math.round(setupLaborCostInr / duration);
-  const amortizedSetupRevenueInr = Math.round(commercial.setupFeeInr / duration);
+  const amortizedSetupRevenueInr = Math.round(
+    commercial.setupFeeInr / duration,
+  );
 
   const monthlyGrossProfitInr = commercial.monthlyInr - monthlyDirectCostInr;
   const monthlyGrossMarginPct =
@@ -189,7 +198,8 @@ function simulateLive(params: {
       ? round1((monthlyGrossProfitInr / commercial.monthlyInr) * 100)
       : -100;
 
-  const termTotalRevenueInr = commercial.setupFeeInr + commercial.monthlyInr * duration;
+  const termTotalRevenueInr =
+    commercial.setupFeeInr + commercial.monthlyInr * duration;
   const termTotalCostInr = setupLaborCostInr + monthlyDirectCostInr * duration;
   const termGrossProfitInr = termTotalRevenueInr - termTotalCostInr;
   const termGrossMarginPct =
@@ -199,17 +209,22 @@ function simulateLive(params: {
 
   const effectiveHourlyYieldInr =
     costs.deliveryHoursPerMonth > 0
-      ? Math.round((commercial.monthlyInr - nonLabor) / costs.deliveryHoursPerMonth)
+      ? Math.round(
+          (commercial.monthlyInr - nonLabor) / costs.deliveryHoursPerMonth,
+        )
       : 0;
 
   const floorDiv = Math.max(0.05, 1 - costs.floorMarginPct / 100);
   const targetDiv = Math.max(0.05, 1 - costs.targetMarginPct / 100);
-  const minMonthlyForFloorInr = roundToThousand(monthlyDirectCostInr / floorDiv);
+  const minMonthlyForFloorInr = roundToThousand(
+    monthlyDirectCostInr / floorDiv,
+  );
   const targetMonthlyInr = roundToThousand(monthlyDirectCostInr / targetDiv);
   const recommendedSetupMinInr =
     setupLaborCostInr > 0 ? roundToThousand(setupLaborCostInr / floorDiv) : 0;
 
-  const maxLaborAtFloor = commercial.monthlyInr * (1 - costs.floorMarginPct / 100) - nonLabor;
+  const maxLaborAtFloor =
+    commercial.monthlyInr * (1 - costs.floorMarginPct / 100) - nonLabor;
   const maxHoursAtCurrentPrice =
     costs.hourlyCostInr > 0 && maxLaborAtFloor > 0
       ? Math.floor(maxLaborAtFloor / costs.hourlyCostInr)
@@ -230,17 +245,25 @@ function simulateLive(params: {
   const capacityHours = assignedMgr
     ? assignedMgr.capacityHours
     : (capacity?.totalCapacityHours ?? 0);
-  const projectedCommittedHours = round1(currentCommittedHours + costs.deliveryHoursPerMonth);
+  const projectedCommittedHours = round1(
+    currentCommittedHours + costs.deliveryHoursPerMonth,
+  );
   const currentUtilizationPct =
-    capacityHours > 0 ? round1((currentCommittedHours / capacityHours) * 100) : 0;
+    capacityHours > 0
+      ? round1((currentCommittedHours / capacityHours) * 100)
+      : 0;
   const projectedUtilizationPct =
-    capacityHours > 0 ? round1((projectedCommittedHours / capacityHours) * 100) : 100;
+    capacityHours > 0
+      ? round1((projectedCommittedHours / capacityHours) * 100)
+      : 100;
 
   const capacityOverloaded = capacityHours > 0 && projectedUtilizationPct > 100;
   const capacityWarning =
-    capacityHours === 0 || (!capacityOverloaded && projectedUtilizationPct > 85);
+    capacityHours === 0 ||
+    (!capacityOverloaded && projectedUtilizationPct > 85);
   const exceedsStatedBudget =
-    business.monthlyBudgetInr > 0 && commercial.monthlyInr > business.monthlyBudgetInr;
+    business.monthlyBudgetInr > 0 &&
+    commercial.monthlyInr > business.monthlyBudgetInr;
 
   const contrib = business.avgDealValueInr * (business.grossMarginPct / 100);
   const requiredDealsToBreakEven =
@@ -314,11 +337,15 @@ function simulateLive(params: {
     flags.push({
       severity: "warning",
       code: "missing_approved_audit",
-      message: "No approved Growth Audit linked; proposal abstains from audit findings.",
+      message:
+        "No approved Growth Audit linked; proposal abstains from audit findings.",
     });
   }
 
-  if (monthlyGrossMarginPct < costs.floorMarginPct && minMonthlyForFloorInr > commercial.monthlyInr) {
+  if (
+    monthlyGrossMarginPct < costs.floorMarginPct &&
+    minMonthlyForFloorInr > commercial.monthlyInr
+  ) {
     suggestions.push({
       code: "raise_to_floor",
       label: `Raise retainer to ${formatInr(minMonthlyForFloorInr)}/mo`,
@@ -326,7 +353,10 @@ function simulateLive(params: {
       patch: { monthlyInr: minMonthlyForFloorInr },
     });
   }
-  if (monthlyGrossMarginPct < costs.targetMarginPct && targetMonthlyInr > commercial.monthlyInr) {
+  if (
+    monthlyGrossMarginPct < costs.targetMarginPct &&
+    targetMonthlyInr > commercial.monthlyInr
+  ) {
     suggestions.push({
       code: "raise_to_target",
       label: `Price to target (${formatInr(targetMonthlyInr)}/mo)`,
@@ -336,13 +366,19 @@ function simulateLive(params: {
   }
   if (
     mode === "managed" &&
-    (monthlyGrossMarginPct < costs.floorMarginPct || capacityOverloaded || exceedsStatedBudget)
+    (monthlyGrossMarginPct < costs.floorMarginPct ||
+      capacityOverloaded ||
+      exceedsStatedBudget)
   ) {
-    const assistedHours = Math.max(8, Math.round(costs.deliveryHoursPerMonth * 0.55));
+    const assistedHours = Math.max(
+      8,
+      Math.round(costs.deliveryHoursPerMonth * 0.55),
+    );
     suggestions.push({
       code: "switch_assisted",
       label: `Switch to Assisted GTM (${assistedHours}h/mo)`,
-      detail: "Shifts execution tasks to client team, reducing Marvoz delivery hours ~45%.",
+      detail:
+        "Shifts execution tasks to client team, reducing Marvoz delivery hours ~45%.",
       patch: { mode: "assisted", deliveryHoursPerMonth: assistedHours },
     });
   }
@@ -367,7 +403,10 @@ function simulateLive(params: {
     });
   }
   if (commercial.durationMonths * 30 < business.salesCycleDays * 1.5) {
-    const suggestedMonths = Math.min(12, Math.max(3, Math.ceil((business.salesCycleDays * 1.5) / 30)));
+    const suggestedMonths = Math.min(
+      12,
+      Math.max(3, Math.ceil((business.salesCycleDays * 1.5) / 30)),
+    );
     suggestions.push({
       code: "extend_duration",
       label: `Extend term to ${suggestedMonths}m`,
@@ -426,7 +465,10 @@ export default function PricingPanel({
   const isAdmin = role === "admin";
   const [tab, setTab] = useState<TabId>("builder");
   const [summary, setSummary] = useState<PricingSummaryResult | null>(null);
-  const [notice, setNotice] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [notice, setNotice] = useState<{
+    kind: "ok" | "err";
+    text: string;
+  } | null>(null);
 
   // Builder / Editor state
   const [editingId, setEditingId] = useState<string>("");
@@ -436,7 +478,8 @@ export default function PricingPanel({
   const [business, setBusiness] = useState<BusinessInputs>(defaultBusiness);
   const [mode, setMode] = useState<Mode>("managed");
   const [channels, setChannels] = useState<ChannelPlanEntry[]>(defaultChannels);
-  const [commercial, setCommercial] = useState<CommercialTerms>(defaultCommercial);
+  const [commercial, setCommercial] =
+    useState<CommercialTerms>(defaultCommercial);
   const [costs, setCosts] = useState<CostInputs>(() => defaultCosts(null));
   const [scopeText, setScopeText] = useState<string>(
     "ICP calibration & messaging architecture\nTarget research & verified buying-signal tracking\nApproval-gated multi-channel outreach execution\nWeekly reviews & monthly attribution reporting",
@@ -460,37 +503,58 @@ export default function PricingPanel({
   // Proposal inspector & workflow state
   const [selectedProposalId, setSelectedProposalId] = useState<string>("");
   const [draftEditText, setDraftEditText] = useState<string>("");
-  const [polishTone, setPolishTone] = useState<"executive" | "consultative" | "concise">("executive");
+  const [polishTone, setPolishTone] = useState<
+    "executive" | "consultative" | "concise"
+  >("executive");
   const [polishFocus, setPolishFocus] = useState<string>("");
   const [overrideUnviable, setOverrideUnviable] = useState<boolean>(false);
   const [overrideReason, setOverrideReason] = useState<string>("");
   const [acceptClientSigner, setAcceptClientSigner] = useState<string>("");
   const [acceptNote, setAcceptNote] = useState<string>("");
   const [acceptStartDate, setAcceptStartDate] = useState<string>(todayIso);
-  const [acceptExistingClientId, setAcceptExistingClientId] = useState<string>("");
+  const [acceptExistingClientId, setAcceptExistingClientId] =
+    useState<string>("");
   const [acceptManagers, setAcceptManagers] = useState<string[]>([]);
-  const [acceptCreateOnboarding, setAcceptCreateOnboarding] = useState<boolean>(true);
-  const [acceptCreateRetainer, setAcceptCreateRetainer] = useState<boolean>(true);
+  const [acceptCreateOnboarding, setAcceptCreateOnboarding] =
+    useState<boolean>(true);
+  const [acceptCreateRetainer, setAcceptCreateRetainer] =
+    useState<boolean>(true);
 
   // Settings form state (synced with Founder)
-  const [settingsDraft, setSettingsDraft] = useState<PricingAssumptions | null>(null);
+  const [settingsDraft, setSettingsDraft] = useState<PricingAssumptions | null>(
+    null,
+  );
 
   const loadedForRef = useRef<string>("");
 
-  async function refreshSummary(silent = false): Promise<PricingSummaryResult | null> {
+  async function refreshSummary(
+    silent = false,
+  ): Promise<PricingSummaryResult | null> {
     if (!isAdmin) return null;
     try {
-      const res = (await run("summary", {})) as PricingSummaryResult | undefined;
+      const res = (await run("summary", {})) as
+        PricingSummaryResult | undefined;
       if (res && typeof res === "object") {
         setSummary(res);
         setSettingsDraft(res.assumptions);
         setTargetId((prev) => {
-          if (prev && res.prospects.some((p) => p.targetId === prev && p.acquisitionStatus !== "excluded")) {
+          if (
+            prev &&
+            res.prospects.some(
+              (p) => p.targetId === prev && p.acquisitionStatus !== "excluded",
+            )
+          ) {
             return prev;
           }
-          const firstEligible = res.prospects.find((p) => p.acquisitionStatus !== "excluded");
+          const firstEligible = res.prospects.find(
+            (p) => p.acquisitionStatus !== "excluded",
+          );
           if (firstEligible) {
-            setAuditId(firstEligible.latestApprovedAuditId || firstEligible.latestAuditId || "");
+            setAuditId(
+              firstEligible.latestApprovedAuditId ||
+                firstEligible.latestAuditId ||
+                "",
+            );
           }
           return firstEligible?.targetId ?? "";
         });
@@ -511,7 +575,10 @@ export default function PricingPanel({
       if (!silent) {
         setNotice({
           kind: "err",
-          text: err instanceof Error ? err.message : "Could not load pricing workspace.",
+          text:
+            err instanceof Error
+              ? err.message
+              : "Could not load pricing workspace.",
         });
       }
     }
@@ -527,7 +594,10 @@ export default function PricingPanel({
   }, [campaign.id, isAdmin]);
 
   const eligibleProspects = useMemo(
-    () => (summary?.prospects ?? []).filter((p) => p.acquisitionStatus !== "excluded"),
+    () =>
+      (summary?.prospects ?? []).filter(
+        (p) => p.acquisitionStatus !== "excluded",
+      ),
     [summary],
   );
 
@@ -569,7 +639,9 @@ export default function PricingPanel({
         costs,
         capacity: summary?.capacity ?? null,
         business,
-        hasApprovedAudit: Boolean(selectedAudit && selectedAudit.status === "approved"),
+        hasApprovedAudit: Boolean(
+          selectedAudit && selectedAudit.status === "approved",
+        ),
       }),
     [mode, commercial, costs, summary?.capacity, business, selectedAudit],
   );
@@ -578,7 +650,8 @@ export default function PricingPanel({
     return (
       <section className="panel">
         <div className="gtm-alert" role="alert">
-          Pricing, profitability simulation, and internal cost structures are restricted to Marvoz administrators inside Growth Lab.
+          Pricing, profitability simulation, and internal cost structures are
+          restricted to Marvoz administrators inside Growth Lab.
         </div>
       </section>
     );
@@ -588,7 +661,9 @@ export default function PricingPanel({
     setTargetId(nextTargetId);
     const prospect = eligibleProspects.find((p) => p.targetId === nextTargetId);
     if (prospect) {
-      setAuditId(prospect.latestApprovedAuditId || prospect.latestAuditId || "");
+      setAuditId(
+        prospect.latestApprovedAuditId || prospect.latestAuditId || "",
+      );
       if (prospect.angle && !editingId) {
         setBusiness((b) => ({ ...b, targetMarket: prospect.angle }));
       }
@@ -689,9 +764,15 @@ export default function PricingPanel({
       setCommercial((c) => ({ ...c, durationMonths: s.patch.durationMonths! }));
     }
     if (s.patch.deliveryHoursPerMonth !== undefined) {
-      setCosts((c) => ({ ...c, deliveryHoursPerMonth: s.patch.deliveryHoursPerMonth! }));
+      setCosts((c) => ({
+        ...c,
+        deliveryHoursPerMonth: s.patch.deliveryHoursPerMonth!,
+      }));
     }
-    setNotice({ kind: "ok", text: `Applied adjustment: ${s.label}. Save draft to update proposal text.` });
+    setNotice({
+      kind: "ok",
+      text: `Applied adjustment: ${s.label}. Save draft to update proposal text.`,
+    });
   }
 
   async function handleSaveBuilder(regenerateText = false) {
@@ -789,7 +870,10 @@ export default function PricingPanel({
     } catch (err) {
       setNotice({
         kind: "err",
-        text: err instanceof Error ? err.message : "Could not update proposal text.",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Could not update proposal text.",
       });
     }
   }
@@ -826,7 +910,8 @@ export default function PricingPanel({
     } catch (err) {
       setNotice({
         kind: "err",
-        text: err instanceof Error ? err.message : "Could not regenerate proposal.",
+        text:
+          err instanceof Error ? err.message : "Could not regenerate proposal.",
       });
     }
   }
@@ -892,7 +977,8 @@ export default function PricingPanel({
     } catch (err) {
       setNotice({
         kind: "err",
-        text: err instanceof Error ? err.message : "Could not invalidate approval.",
+        text:
+          err instanceof Error ? err.message : "Could not invalidate approval.",
       });
     }
   }
@@ -983,7 +1069,8 @@ export default function PricingPanel({
     } catch (err) {
       setNotice({
         kind: "err",
-        text: err instanceof Error ? err.message : "Could not save assumptions.",
+        text:
+          err instanceof Error ? err.message : "Could not save assumptions.",
       });
     }
   }
@@ -997,26 +1084,20 @@ export default function PricingPanel({
     <div className="gtm">
       {/* Top Admin Status Bar & Tabs */}
       <section className="panel">
-        <div className="row" style={{ justifyContent: "space-between", marginBottom: ".75rem" }}>
+        <div
+          className="row"
+          style={{ justifyContent: "space-between", marginBottom: ".75rem" }}
+        >
           <div className="row">
-            <span className="gtm-badge">Admin Only · Growth Lab</span>
+            <span className="gtm-badge">Admin Only · Marvoz Agency</span>
             <span className="gtm-badge subtle">
-              Proposals: {draftCount} draft · {approvedCount} approved · {acceptedCount} accepted
+              Proposals: {draftCount} draft · {approvedCount} approved ·{" "}
+              {acceptedCount} accepted
             </span>
-            {summary && (
-              <span className="gtm-badge subtle">
-                Capacity: {summary.capacity.totalCommittedHours}h / {summary.capacity.totalCapacityHours}h ({summary.capacity.poolUtilizationPct}%)
-              </span>
-            )}
-            {summary && (
-              <span className="gtm-badge subtle">
-                Floor / Target Margin: {summary.assumptions.floorGrossMarginPct}% / {summary.assumptions.targetGrossMarginPct}%
-              </span>
-            )}
           </div>
           <div className="row">
             <button type="button" onClick={() => go("acquisition")}>
-              Acquisition
+              Agency Leads
             </button>
             <button type="button" onClick={() => go("audits")}>
               Growth Audits
@@ -1025,7 +1106,7 @@ export default function PricingPanel({
               Deal Rooms
             </button>
             <button type="button" onClick={() => go("founder")}>
-              Founder View
+              Agency KPIs
             </button>
           </div>
         </div>
@@ -1062,7 +1143,10 @@ export default function PricingPanel({
       </section>
 
       {notice && (
-        <div className={notice.kind === "err" ? "gtm-alert" : "gtm-notice"} role="status">
+        <div
+          className={notice.kind === "err" ? "gtm-alert" : "gtm-notice"}
+          role="status"
+        >
           {notice.text}
         </div>
       )}
@@ -1072,16 +1156,18 @@ export default function PricingPanel({
         <>
           {eligibleProspects.length === 0 ? (
             <section className="panel">
-              <h3>No eligible prospects in Growth Lab</h3>
+              <h3>No qualified agency leads yet</h3>
               <p className="muted">
-                Qualify at least one non-excluded prospect in Acquisition before structuring pricing and proposals.
+                Qualify at least one prospective client in Agency Leads before
+                building proposals and pricing.
               </p>
               <div className="row" style={{ marginTop: ".75rem" }}>
-                <button type="button" className="primary" onClick={() => go("acquisition")}>
-                  Open Acquisition
-                </button>
-                <button type="button" onClick={() => void refreshSummary()}>
-                  Refresh
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => go("acquisition")}
+                >
+                  Open Agency Leads
                 </button>
               </div>
             </section>
@@ -1089,7 +1175,13 @@ export default function PricingPanel({
             <>
               {/* Step 1: Prospect, Audit & Business Inputs */}
               <section className="panel">
-                <div className="row" style={{ justifyContent: "space-between", marginBottom: ".65rem" }}>
+                <div
+                  className="row"
+                  style={{
+                    justifyContent: "space-between",
+                    marginBottom: ".65rem",
+                  }}
+                >
                   <h3>1. Prospect, Audit & Business Inputs</h3>
                   <div className="row">
                     {editingId && (
@@ -1110,7 +1202,7 @@ export default function PricingPanel({
 
                 <div className="fields">
                   <label>
-                    Prospect (Growth Lab)
+                    Prospect (Marvoz Agency)
                     <select
                       value={targetId}
                       onChange={(e) => handleSelectProspect(e.target.value)}
@@ -1119,7 +1211,10 @@ export default function PricingPanel({
                       {eligibleProspects.map((p) => (
                         <option key={p.targetId} value={p.targetId}>
                           {p.company} [{p.acquisitionStatus}
-                          {p.acquisitionScore !== null ? ` · ${p.acquisitionScore}` : ""}]
+                          {p.acquisitionScore !== null
+                            ? ` · ${p.acquisitionScore}`
+                            : ""}
+                          ]
                         </option>
                       ))}
                     </select>
@@ -1166,7 +1261,10 @@ export default function PricingPanel({
                       type="text"
                       value={business.targetMarket}
                       onChange={(e) =>
-                        setBusiness((b) => ({ ...b, targetMarket: e.target.value }))
+                        setBusiness((b) => ({
+                          ...b,
+                          targetMarket: e.target.value,
+                        }))
                       }
                       placeholder="e.g. India & MENA mid-market OEMs"
                     />
@@ -1182,7 +1280,10 @@ export default function PricingPanel({
                       onChange={(e) =>
                         setBusiness((b) => ({
                           ...b,
-                          avgDealValueInr: Math.max(0, Number(e.target.value) || 0),
+                          avgDealValueInr: Math.max(
+                            0,
+                            Number(e.target.value) || 0,
+                          ),
                         }))
                       }
                     />
@@ -1198,7 +1299,10 @@ export default function PricingPanel({
                       onChange={(e) =>
                         setBusiness((b) => ({
                           ...b,
-                          grossMarginPct: Math.min(100, Math.max(1, Number(e.target.value) || 1)),
+                          grossMarginPct: Math.min(
+                            100,
+                            Math.max(1, Number(e.target.value) || 1),
+                          ),
                         }))
                       }
                     />
@@ -1214,7 +1318,10 @@ export default function PricingPanel({
                       onChange={(e) =>
                         setBusiness((b) => ({
                           ...b,
-                          revenueGoalInr: Math.max(0, Number(e.target.value) || 0),
+                          revenueGoalInr: Math.max(
+                            0,
+                            Number(e.target.value) || 0,
+                          ),
                         }))
                       }
                     />
@@ -1230,7 +1337,10 @@ export default function PricingPanel({
                       onChange={(e) =>
                         setBusiness((b) => ({
                           ...b,
-                          salesCycleDays: Math.min(730, Math.max(7, Number(e.target.value) || 30)),
+                          salesCycleDays: Math.min(
+                            730,
+                            Math.max(7, Number(e.target.value) || 30),
+                          ),
                         }))
                       }
                     />
@@ -1246,7 +1356,10 @@ export default function PricingPanel({
                       onChange={(e) =>
                         setBusiness((b) => ({
                           ...b,
-                          monthlyBudgetInr: Math.max(0, Number(e.target.value) || 0),
+                          monthlyBudgetInr: Math.max(
+                            0,
+                            Number(e.target.value) || 0,
+                          ),
                         }))
                       }
                     />
@@ -1308,11 +1421,15 @@ export default function PricingPanel({
                     </span>
                     {selectedProspect.acquisitionService && (
                       <span className="gtm-badge subtle">
-                        Acquisition Service: {selectedProspect.acquisitionService}
+                        Acquisition Service:{" "}
+                        {selectedProspect.acquisitionService}
                       </span>
                     )}
                     <span className="gtm-badge subtle">
-                      Audit: {selectedAudit ? `${selectedAudit.title} (${selectedAudit.status})` : "None attached"}
+                      Audit:{" "}
+                      {selectedAudit
+                        ? `${selectedAudit.title} (${selectedAudit.status})`
+                        : "None attached"}
                     </span>
                     {!selectedAudit && (
                       <button type="button" onClick={() => go("audits")}>
@@ -1323,7 +1440,13 @@ export default function PricingPanel({
                 )}
 
                 {(rationale.length > 0 || missingData.length > 0) && (
-                  <div style={{ marginTop: ".75rem", display: "grid", gap: ".5rem" }}>
+                  <div
+                    style={{
+                      marginTop: ".75rem",
+                      display: "grid",
+                      gap: ".5rem",
+                    }}
+                  >
                     {rationale.length > 0 && (
                       <div className="gtm-notice">
                         <strong>Recommendation Rationale:</strong>{" "}
@@ -1342,17 +1465,36 @@ export default function PricingPanel({
 
               {/* Step 2: Commercial Offer & Interactive Profitability Simulator */}
               <section className="panel">
-                <div className="row" style={{ justifyContent: "space-between", marginBottom: ".65rem" }}>
-                  <h3>2. Commercial Package & Interactive Profitability Simulator (Admin-Only)</h3>
+                <div
+                  className="row"
+                  style={{
+                    justifyContent: "space-between",
+                    marginBottom: ".65rem",
+                  }}
+                >
+                  <h3>
+                    2. Commercial Package & Interactive Profitability Simulator
+                    (Admin-Only)
+                  </h3>
                   <span
                     className="gtm-badge"
                     style={
                       liveSim.viable
-                        ? { background: "#ecfdf5", color: "#065f46", borderColor: "#a7f3d0" }
-                        : { background: "#fef2f2", color: "#991b1b", borderColor: "#fecaca" }
+                        ? {
+                            background: "#ecfdf5",
+                            color: "#065f46",
+                            borderColor: "#a7f3d0",
+                          }
+                        : {
+                            background: "#fef2f2",
+                            color: "#991b1b",
+                            borderColor: "#fecaca",
+                          }
                     }
                   >
-                    {liveSim.viable ? "Viable Engagement" : "Unviable — Adjust Price or Scope"}
+                    {liveSim.viable
+                      ? "Viable Engagement"
+                      : "Unviable — Adjust Price or Scope"}
                   </span>
                 </div>
 
@@ -1369,20 +1511,31 @@ export default function PricingPanel({
                 >
                   <div>
                     <div className="muted">Monthly Direct Cost (Est.)</div>
-                    <strong>{formatInr(liveSim.monthlyDirectCostInr)}/mo</strong>
-                    <div className="muted">Labor {formatInr(liveSim.monthlyLaborCostInr)}</div>
+                    <strong>
+                      {formatInr(liveSim.monthlyDirectCostInr)}/mo
+                    </strong>
+                    <div className="muted">
+                      Labor {formatInr(liveSim.monthlyLaborCostInr)}
+                    </div>
                   </div>
                   <div>
                     <div className="muted">Monthly Gross Profit & Margin</div>
                     <strong>
-                      {formatInr(liveSim.monthlyGrossProfitInr)} ({liveSim.monthlyGrossMarginPct}%)
+                      {formatInr(liveSim.monthlyGrossProfitInr)} (
+                      {liveSim.monthlyGrossMarginPct}%)
                     </strong>
-                    <div className="muted">Floor {costs.floorMarginPct}% · Target {costs.targetMarginPct}%</div>
+                    <div className="muted">
+                      Floor {costs.floorMarginPct}% · Target{" "}
+                      {costs.targetMarginPct}%
+                    </div>
                   </div>
                   <div>
-                    <div className="muted">Term Total ({commercial.durationMonths}m + Setup)</div>
+                    <div className="muted">
+                      Term Total ({commercial.durationMonths}m + Setup)
+                    </div>
                     <strong>
-                      {formatInr(liveSim.termTotalRevenueInr)} ({liveSim.termGrossMarginPct}% margin)
+                      {formatInr(liveSim.termTotalRevenueInr)} (
+                      {liveSim.termGrossMarginPct}% margin)
                     </strong>
                     <div className="muted">
                       Yield {formatInr(liveSim.effectiveHourlyYieldInr)}/hr
@@ -1394,10 +1547,12 @@ export default function PricingPanel({
                   <div>
                     <div className="muted">{liveSim.capacityScopeLabel}</div>
                     <strong>
-                      {liveSim.currentUtilizationPct}% → {liveSim.projectedUtilizationPct}%
+                      {liveSim.currentUtilizationPct}% →{" "}
+                      {liveSim.projectedUtilizationPct}%
                     </strong>
                     <div className="muted">
-                      {liveSim.projectedCommittedHours}h / {liveSim.capacityHours}h monthly
+                      {liveSim.projectedCommittedHours}h /{" "}
+                      {liveSim.capacityHours}h monthly
                     </div>
                   </div>
                 </div>
@@ -1457,7 +1612,10 @@ export default function PricingPanel({
                       onChange={(e) =>
                         setCommercial((c) => ({
                           ...c,
-                          durationMonths: Math.min(36, Math.max(1, Number(e.target.value) || 1)),
+                          durationMonths: Math.min(
+                            36,
+                            Math.max(1, Number(e.target.value) || 1),
+                          ),
                         }))
                       }
                     />
@@ -1484,13 +1642,19 @@ export default function PricingPanel({
                     <select
                       value={costs.assignedManagerId}
                       onChange={(e) =>
-                        setCosts((c) => ({ ...c, assignedManagerId: e.target.value }))
+                        setCosts((c) => ({
+                          ...c,
+                          assignedManagerId: e.target.value,
+                        }))
                       }
                     >
-                      <option value="">Agency pool (all active managers)</option>
+                      <option value="">
+                        Agency pool (all active managers)
+                      </option>
                       {(summary?.capacity.activeManagers ?? []).map((m) => (
                         <option key={m.id} value={m.id}>
-                          {m.label} ({m.committedHours}h / {m.capacityHours}h · {m.utilizationPct}%)
+                          {m.label} ({m.committedHours}h / {m.capacityHours}h ·{" "}
+                          {m.utilizationPct}%)
                         </option>
                       ))}
                     </select>
@@ -1509,7 +1673,10 @@ export default function PricingPanel({
                       onChange={(e) =>
                         setCosts((c) => ({
                           ...c,
-                          deliveryHoursPerMonth: Math.max(1, Number(e.target.value) || 1),
+                          deliveryHoursPerMonth: Math.max(
+                            1,
+                            Number(e.target.value) || 1,
+                          ),
                         }))
                       }
                     />
@@ -1525,7 +1692,10 @@ export default function PricingPanel({
                       onChange={(e) =>
                         setCosts((c) => ({
                           ...c,
-                          hourlyCostInr: Math.max(100, Number(e.target.value) || 100),
+                          hourlyCostInr: Math.max(
+                            100,
+                            Number(e.target.value) || 100,
+                          ),
                         }))
                       }
                     />
@@ -1557,7 +1727,10 @@ export default function PricingPanel({
                       onChange={(e) =>
                         setCosts((c) => ({
                           ...c,
-                          aiEnrichmentCostInr: Math.max(0, Number(e.target.value) || 0),
+                          aiEnrichmentCostInr: Math.max(
+                            0,
+                            Number(e.target.value) || 0,
+                          ),
                         }))
                       }
                     />
@@ -1573,7 +1746,10 @@ export default function PricingPanel({
                       onChange={(e) =>
                         setCosts((c) => ({
                           ...c,
-                          toolsCostInr: Math.max(0, Number(e.target.value) || 0),
+                          toolsCostInr: Math.max(
+                            0,
+                            Number(e.target.value) || 0,
+                          ),
                         }))
                       }
                     />
@@ -1589,7 +1765,10 @@ export default function PricingPanel({
                       onChange={(e) =>
                         setCosts((c) => ({
                           ...c,
-                          outreachCostInr: Math.max(0, Number(e.target.value) || 0),
+                          outreachCostInr: Math.max(
+                            0,
+                            Number(e.target.value) || 0,
+                          ),
                         }))
                       }
                     />
@@ -1605,7 +1784,10 @@ export default function PricingPanel({
                       onChange={(e) =>
                         setCosts((c) => ({
                           ...c,
-                          contentCostInr: Math.max(0, Number(e.target.value) || 0),
+                          contentCostInr: Math.max(
+                            0,
+                            Number(e.target.value) || 0,
+                          ),
                         }))
                       }
                     />
@@ -1621,7 +1803,10 @@ export default function PricingPanel({
                       onChange={(e) =>
                         setCosts((c) => ({
                           ...c,
-                          otherCostInr: Math.max(0, Number(e.target.value) || 0),
+                          otherCostInr: Math.max(
+                            0,
+                            Number(e.target.value) || 0,
+                          ),
                         }))
                       }
                     />
@@ -1637,7 +1822,10 @@ export default function PricingPanel({
                       onChange={(e) =>
                         setCosts((c) => ({
                           ...c,
-                          floorMarginPct: Math.min(90, Math.max(5, Number(e.target.value) || 5)),
+                          floorMarginPct: Math.min(
+                            90,
+                            Math.max(5, Number(e.target.value) || 5),
+                          ),
                         }))
                       }
                     />
@@ -1653,7 +1841,10 @@ export default function PricingPanel({
                       onChange={(e) =>
                         setCosts((c) => ({
                           ...c,
-                          targetMarginPct: Math.min(95, Math.max(10, Number(e.target.value) || 10)),
+                          targetMarginPct: Math.min(
+                            95,
+                            Math.max(10, Number(e.target.value) || 10),
+                          ),
                         }))
                       }
                     />
@@ -1662,13 +1853,23 @@ export default function PricingPanel({
 
                 {/* Viability Flags & One-Click Adjustment Suggestions */}
                 {liveSim.flags.length > 0 && (
-                  <div style={{ marginTop: ".85rem", display: "grid", gap: ".45rem" }}>
+                  <div
+                    style={{
+                      marginTop: ".85rem",
+                      display: "grid",
+                      gap: ".45rem",
+                    }}
+                  >
                     {liveSim.flags.map((f) => (
                       <div
                         key={f.code}
-                        className={f.severity === "blocker" ? "gtm-alert" : "gtm-notice"}
+                        className={
+                          f.severity === "blocker" ? "gtm-alert" : "gtm-notice"
+                        }
                       >
-                        <strong>{f.severity === "blocker" ? "Blocker: " : "Note: "}</strong>
+                        <strong>
+                          {f.severity === "blocker" ? "Blocker: " : "Note: "}
+                        </strong>
                         {f.message}
                       </div>
                     ))}
@@ -1698,7 +1899,11 @@ export default function PricingPanel({
                 {/* Progressive Disclosure: Optional Performance Incentive */}
                 <details style={{ marginTop: ".85rem" }}>
                   <summary>
-                    Optional Performance Incentive ({commercial.incentive.enabled ? commercial.incentive.type.replace(/_/g, " ") : "Disabled"})
+                    Optional Performance Incentive (
+                    {commercial.incentive.enabled
+                      ? commercial.incentive.type.replace(/_/g, " ")
+                      : "Disabled"}
+                    )
                   </summary>
                   <div className="fields">
                     <label>
@@ -1711,7 +1916,10 @@ export default function PricingPanel({
                             incentive: {
                               ...c.incentive,
                               enabled: e.target.checked,
-                              type: e.target.checked && c.incentive.type === "none" ? "per_qualified_meeting" : c.incentive.type,
+                              type:
+                                e.target.checked && c.incentive.type === "none"
+                                  ? "per_qualified_meeting"
+                                  : c.incentive.type,
                             },
                           }))
                         }
@@ -1726,7 +1934,10 @@ export default function PricingPanel({
                         onChange={(e) =>
                           setCommercial((c) => ({
                             ...c,
-                            incentive: { ...c.incentive, type: e.target.value as IncentiveType },
+                            incentive: {
+                              ...c.incentive,
+                              type: e.target.value as IncentiveType,
+                            },
                           }))
                         }
                       >
@@ -1750,7 +1961,10 @@ export default function PricingPanel({
                             ...c,
                             incentive: {
                               ...c.incentive,
-                              amountInr: Math.max(0, Number(e.target.value) || 0),
+                              amountInr: Math.max(
+                                0,
+                                Number(e.target.value) || 0,
+                              ),
                             },
                           }))
                         }
@@ -1770,7 +1984,10 @@ export default function PricingPanel({
                             ...c,
                             incentive: {
                               ...c.incentive,
-                              ratePct: Math.min(50, Math.max(0, Number(e.target.value) || 0)),
+                              ratePct: Math.min(
+                                50,
+                                Math.max(0, Number(e.target.value) || 0),
+                              ),
                             },
                           }))
                         }
@@ -1788,7 +2005,10 @@ export default function PricingPanel({
                           const val = Math.max(0, Number(e.target.value) || 0);
                           setCommercial((c) => ({
                             ...c,
-                            incentive: { ...c.incentive, capInr: val > 0 ? val : null },
+                            incentive: {
+                              ...c.incentive,
+                              capInr: val > 0 ? val : null,
+                            },
                           }));
                         }}
                       />
@@ -1802,7 +2022,10 @@ export default function PricingPanel({
                         onChange={(e) =>
                           setCommercial((c) => ({
                             ...c,
-                            incentive: { ...c.incentive, trigger: e.target.value },
+                            incentive: {
+                              ...c.incentive,
+                              trigger: e.target.value,
+                            },
                           }))
                         }
                         placeholder="e.g. Per buyer-confirmed ICP meeting"
@@ -1836,7 +2059,11 @@ export default function PricingPanel({
                                 value={ch.channel}
                                 onChange={(e) =>
                                   setChannels((list) =>
-                                    list.map((row, i) => (i === idx ? { ...row, channel: e.target.value } : row)),
+                                    list.map((row, i) =>
+                                      i === idx
+                                        ? { ...row, channel: e.target.value }
+                                        : row,
+                                    ),
                                   )
                                 }
                               />
@@ -1848,7 +2075,13 @@ export default function PricingPanel({
                                 onChange={(e) =>
                                   setChannels((list) =>
                                     list.map((row, i) =>
-                                      i === idx ? { ...row, role: e.target.value as "primary" | "secondary" } : row,
+                                      i === idx
+                                        ? {
+                                            ...row,
+                                            role: e.target.value as
+                                              "primary" | "secondary",
+                                          }
+                                        : row,
                                     ),
                                   )
                                 }
@@ -1864,7 +2097,11 @@ export default function PricingPanel({
                                 value={ch.cadence}
                                 onChange={(e) =>
                                   setChannels((list) =>
-                                    list.map((row, i) => (i === idx ? { ...row, cadence: e.target.value } : row)),
+                                    list.map((row, i) =>
+                                      i === idx
+                                        ? { ...row, cadence: e.target.value }
+                                        : row,
+                                    ),
                                   )
                                 }
                               />
@@ -1877,7 +2114,12 @@ export default function PricingPanel({
                                 onChange={(e) =>
                                   setChannels((list) =>
                                     list.map((row, i) =>
-                                      i === idx ? { ...row, monthlyVolume: e.target.value } : row,
+                                      i === idx
+                                        ? {
+                                            ...row,
+                                            monthlyVolume: e.target.value,
+                                          }
+                                        : row,
                                     ),
                                   )
                                 }
@@ -1891,7 +2133,11 @@ export default function PricingPanel({
                                   setChannels((list) =>
                                     list.map((row, i) =>
                                       i === idx
-                                        ? { ...row, owner: e.target.value as "marvoz" | "client" | "shared" }
+                                        ? {
+                                            ...row,
+                                            owner: e.target.value as
+                                              "marvoz" | "client" | "shared",
+                                          }
                                         : row,
                                     ),
                                   )
@@ -1906,7 +2152,11 @@ export default function PricingPanel({
                               <button
                                 type="button"
                                 disabled={channels.length <= 1}
-                                onClick={() => setChannels((list) => list.filter((_, i) => i !== idx))}
+                                onClick={() =>
+                                  setChannels((list) =>
+                                    list.filter((_, i) => i !== idx),
+                                  )
+                                }
                               >
                                 Remove
                               </button>
@@ -1940,7 +2190,9 @@ export default function PricingPanel({
 
                 {/* Progressive Disclosure: Scope, Deliverables, Exclusions & Responsibilities */}
                 <details style={{ marginTop: ".65rem" }}>
-                  <summary>Scope, Deliverables, Exclusions & Responsibilities</summary>
+                  <summary>
+                    Scope, Deliverables, Exclusions & Responsibilities
+                  </summary>
                   <div className="fields">
                     <label>
                       Scope (one per line)
@@ -1985,9 +2237,16 @@ export default function PricingPanel({
                   </div>
                 </details>
 
-                <div className="row" style={{ marginTop: ".9rem", justifyContent: "space-between" }}>
+                <div
+                  className="row"
+                  style={{
+                    marginTop: ".9rem",
+                    justifyContent: "space-between",
+                  }}
+                >
                   <span className="muted">
-                    Internal costs, hours, and margins stay admin-only and are never included in client-facing proposal text.
+                    Internal costs, hours, and margins stay admin-only and are
+                    never included in client-facing proposal text.
                   </span>
                   <div className="row">
                     <button
@@ -2017,16 +2276,27 @@ export default function PricingPanel({
       {tab === "proposals" && (
         <>
           <section className="panel">
-            <div className="row" style={{ justifyContent: "space-between", marginBottom: ".65rem" }}>
+            <div
+              className="row"
+              style={{
+                justifyContent: "space-between",
+                marginBottom: ".65rem",
+              }}
+            >
               <h3>Commercial Proposals</h3>
-              <button type="button" className="primary" onClick={() => setTab("builder")}>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setTab("builder")}
+              >
                 + New Pricing Draft
               </button>
             </div>
 
             {proposals.length === 0 ? (
               <p className="muted">
-                No pricing proposals saved yet. Build a package in Builder & Simulator to generate a client-safe commercial proposal.
+                No pricing proposals saved yet. Build a package in Builder &
+                Simulator to generate a client-safe commercial proposal.
               </p>
             ) : (
               <div className="gtm-table-wrap">
@@ -2061,13 +2331,15 @@ export default function PricingPanel({
                         <td>
                           <strong>{formatInr(p.monthlyInr)}/mo</strong>
                           <div className="muted">
-                            Setup {formatInr(p.setupFeeInr)} · {p.durationMonths}m
+                            Setup {formatInr(p.setupFeeInr)} ·{" "}
+                            {p.durationMonths}m
                           </div>
                         </td>
                         <td>
                           <strong>{p.simulation.monthlyGrossMarginPct}%</strong>
                           <div className="muted">
-                            {p.simulation.viable ? "Viable" : "Unviable"} · {p.costs.deliveryHoursPerMonth}h/mo
+                            {p.simulation.viable ? "Viable" : "Unviable"} ·{" "}
+                            {p.costs.deliveryHoursPerMonth}h/mo
                           </div>
                         </td>
                         <td>
@@ -2113,28 +2385,41 @@ export default function PricingPanel({
 
           {selectedProposal && (
             <section className="panel">
-              <div className="row" style={{ justifyContent: "space-between", marginBottom: ".65rem" }}>
+              <div
+                className="row"
+                style={{
+                  justifyContent: "space-between",
+                  marginBottom: ".65rem",
+                }}
+              >
                 <div>
                   <h3>
                     {selectedProposal.title} (v{selectedProposal.version})
                   </h3>
                   <div className="muted">
-                    {selectedProposal.company} · {selectedProposal.mode === "managed" ? "Managed GTM" : "Assisted GTM"} ·{" "}
-                    {formatInr(selectedProposal.monthlyInr)}/mo + {formatInr(selectedProposal.setupFeeInr)} setup ·{" "}
+                    {selectedProposal.company} ·{" "}
+                    {selectedProposal.mode === "managed"
+                      ? "Managed GTM"
+                      : "Assisted GTM"}{" "}
+                    · {formatInr(selectedProposal.monthlyInr)}/mo +{" "}
+                    {formatInr(selectedProposal.setupFeeInr)} setup ·{" "}
                     {selectedProposal.durationMonths} months
                   </div>
                 </div>
                 <div className="row">
-                  <span className="gtm-badge">Status: {selectedProposal.status}</span>
-                  {selectedProposal.status === "approved" && !selectedProposal.freshness.stale && (
-                    <button
-                      type="button"
-                      className="primary"
-                      onClick={() => go("rooms")}
-                    >
-                      Share Safely in Rooms
-                    </button>
-                  )}
+                  <span className="gtm-badge">
+                    Status: {selectedProposal.status}
+                  </span>
+                  {selectedProposal.status === "approved" &&
+                    !selectedProposal.freshness.stale && (
+                      <button
+                        type="button"
+                        className="primary"
+                        onClick={() => go("rooms")}
+                      >
+                        Share Safely in Rooms
+                      </button>
+                    )}
                   {selectedProposal.status !== "draft" && (
                     <button
                       type="button"
@@ -2149,19 +2434,27 @@ export default function PricingPanel({
 
               {selectedProposal.freshness.stale && (
                 <div className="gtm-alert" style={{ marginBottom: ".75rem" }}>
-                  <strong>Approval Stale:</strong> {selectedProposal.freshness.reason} Re-approval is required before sharing or recording acceptance.
+                  <strong>Approval Stale:</strong>{" "}
+                  {selectedProposal.freshness.reason} Re-approval is required
+                  before sharing or recording acceptance.
                 </div>
               )}
 
-              {selectedProposal.invalidationReason && selectedProposal.status === "draft" && (
-                <div className="gtm-notice" style={{ marginBottom: ".75rem" }}>
-                  <strong>Previous Approval Invalidated:</strong> {selectedProposal.invalidationReason}
-                </div>
-              )}
+              {selectedProposal.invalidationReason &&
+                selectedProposal.status === "draft" && (
+                  <div
+                    className="gtm-notice"
+                    style={{ marginBottom: ".75rem" }}
+                  >
+                    <strong>Previous Approval Invalidated:</strong>{" "}
+                    {selectedProposal.invalidationReason}
+                  </div>
+                )}
 
               {/* Client-Safe Proposal Text Editor */}
               <label>
-                Client-Safe Commercial Proposal (Markdown — safe for Rooms snapshot; zero internal costs)
+                Client-Safe Commercial Proposal (Markdown — safe for Rooms
+                snapshot; zero internal costs)
                 <textarea
                   rows={14}
                   value={draftEditText}
@@ -2171,7 +2464,13 @@ export default function PricingPanel({
               </label>
 
               {selectedProposal.status !== "accepted" && (
-                <div className="row" style={{ marginTop: ".65rem", justifyContent: "space-between" }}>
+                <div
+                  className="row"
+                  style={{
+                    marginTop: ".65rem",
+                    justifyContent: "space-between",
+                  }}
+                >
                   <div className="row">
                     <button
                       type="button"
@@ -2189,12 +2488,21 @@ export default function PricingPanel({
                     </button>
                   </div>
                   <div className="row">
-                    <label style={{ display: "inline-flex", alignItems: "center", gap: ".35rem" }}>
+                    <label
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: ".35rem",
+                      }}
+                    >
                       Tone
                       <select
                         value={polishTone}
                         onChange={(e) =>
-                          setPolishTone(e.target.value as "executive" | "consultative" | "concise")
+                          setPolishTone(
+                            e.target.value as
+                              "executive" | "consultative" | "concise",
+                          )
                         }
                         style={{ marginTop: 0, width: "auto" }}
                       >
@@ -2224,7 +2532,9 @@ export default function PricingPanel({
 
               {selectedProposal.aiPolishedAt && (
                 <p className="muted" style={{ marginTop: ".4rem" }}>
-                  Last Gemini polish: {selectedProposal.aiPolishedAt.slice(0, 16).replace("T", " ")} ({selectedProposal.aiModel}) — client-safe fields only.
+                  Last Gemini polish:{" "}
+                  {selectedProposal.aiPolishedAt.slice(0, 16).replace("T", " ")}{" "}
+                  ({selectedProposal.aiModel}) — client-safe fields only.
                 </p>
               )}
 
@@ -2239,7 +2549,10 @@ export default function PricingPanel({
                 >
                   <h3>Admin Approval Gate</h3>
                   <p className="muted" style={{ marginBottom: ".6rem" }}>
-                    Admin margin check: {selectedProposal.simulation.monthlyGrossMarginPct}% monthly / {selectedProposal.simulation.termGrossMarginPct}% term (floor {selectedProposal.costs.floorMarginPct}%).{" "}
+                    Admin margin check:{" "}
+                    {selectedProposal.simulation.monthlyGrossMarginPct}% monthly
+                    / {selectedProposal.simulation.termGrossMarginPct}% term
+                    (floor {selectedProposal.costs.floorMarginPct}%).{" "}
                     {selectedProposal.simulation.viable
                       ? "Passes profitability & capacity checks."
                       : "Flagged unviable — adjust terms or supply an explicit admin override."}
@@ -2251,9 +2564,12 @@ export default function PricingPanel({
                         <input
                           type="checkbox"
                           checked={overrideUnviable}
-                          onChange={(e) => setOverrideUnviable(e.target.checked)}
+                          onChange={(e) =>
+                            setOverrideUnviable(e.target.checked)
+                          }
                         />
-                        Explicitly override unviable engagement flag (admin decision)
+                        Explicitly override unviable engagement flag (admin
+                        decision)
                       </label>
                       <label>
                         Admin Override Reason (required if overriding)
@@ -2269,7 +2585,8 @@ export default function PricingPanel({
                   )}
 
                   <div className="row">
-                    {(selectedProposal.status === "draft" || selectedProposal.freshness.stale) && (
+                    {(selectedProposal.status === "draft" ||
+                      selectedProposal.freshness.stale) && (
                       <button
                         type="button"
                         className="primary"
@@ -2293,142 +2610,187 @@ export default function PricingPanel({
               )}
 
               {/* Versioned Acceptance -> Paid Client Onboarding & Retainer Workflow */}
-              {selectedProposal.status === "approved" && !selectedProposal.freshness.stale && (
-                <div
-                  style={{
-                    marginTop: "1rem",
-                    paddingTop: ".85rem",
-                    borderTop: "1px solid var(--border)",
-                  }}
-                >
-                  <h3>Versioned Acceptance → Paid Client Onboarding & Retainer (No Charge)</h3>
-                  <p className="muted" style={{ marginBottom: ".65rem" }}>
-                    Recording client acceptance for v{selectedProposal.version} provisions the client workspace, generates an onboarding intake link, and creates an active retainer record with no automated billing or charge.
-                  </p>
+              {selectedProposal.status === "approved" &&
+                !selectedProposal.freshness.stale && (
+                  <div
+                    style={{
+                      marginTop: "1rem",
+                      paddingTop: ".85rem",
+                      borderTop: "1px solid var(--border)",
+                    }}
+                  >
+                    <h3>
+                      Versioned Acceptance → Paid Client Onboarding & Retainer
+                      (No Charge)
+                    </h3>
+                    <p className="muted" style={{ marginBottom: ".65rem" }}>
+                      Recording client acceptance for v
+                      {selectedProposal.version} provisions the client
+                      workspace, generates an onboarding intake link, and
+                      creates an active retainer record with no automated
+                      billing or charge.
+                    </p>
 
-                  <div className="fields">
-                    <label>
-                      Client Signer / Approver
-                      <input
-                        type="text"
-                        value={acceptClientSigner}
-                        onChange={(e) => setAcceptClientSigner(e.target.value)}
-                        placeholder="e.g. VP Sales / Founder name"
-                      />
-                    </label>
-                    <label>
-                      Retainer Start Date
-                      <input
-                        type="date"
-                        value={acceptStartDate}
-                        onChange={(e) => setAcceptStartDate(e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      Target Workspace (Blank = create new paid client)
-                      <select
-                        value={acceptExistingClientId}
-                        onChange={(e) => setAcceptExistingClientId(e.target.value)}
-                      >
-                        <option value="">Create new paid client workspace</option>
-                        {(summary?.existingClients ?? []).map((c) => (
-                          <option key={c.id} value={c.id}>
-                            Existing: {c.name} ({c.id})
+                    <div className="fields">
+                      <label>
+                        Client Signer / Approver
+                        <input
+                          type="text"
+                          value={acceptClientSigner}
+                          onChange={(e) =>
+                            setAcceptClientSigner(e.target.value)
+                          }
+                          placeholder="e.g. VP Sales / Founder name"
+                        />
+                      </label>
+                      <label>
+                        Retainer Start Date
+                        <input
+                          type="date"
+                          value={acceptStartDate}
+                          onChange={(e) => setAcceptStartDate(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Target Workspace (Blank = create new paid client)
+                        <select
+                          value={acceptExistingClientId}
+                          onChange={(e) =>
+                            setAcceptExistingClientId(e.target.value)
+                          }
+                        >
+                          <option value="">
+                            Create new paid client workspace
                           </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Acceptance Reference / Note
-                      <input
-                        type="text"
-                        value={acceptNote}
-                        onChange={(e) => setAcceptNote(e.target.value)}
-                        placeholder="e.g. Confirmed via Deal Room / Email"
-                      />
-                    </label>
-                  </div>
-
-                  {(summary?.capacity.activeManagers.length ?? 0) > 0 && (
-                    <div style={{ marginTop: ".65rem" }}>
-                      <div className="muted" style={{ marginBottom: ".35rem" }}>
-                        Assign Delivery Managers to New Client Workspace:
-                      </div>
-                      <div className="row">
-                        {(summary?.capacity.activeManagers ?? []).map((m) => {
-                          const checked = acceptManagers.includes(m.id);
-                          return (
-                            <label key={m.id} style={{ display: "inline-flex", alignItems: "center" }}>
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={(e) =>
-                                  setAcceptManagers((prev) =>
-                                    e.target.checked
-                                      ? [...prev, m.id]
-                                      : prev.filter((id) => id !== m.id),
-                                  )
-                                }
-                              />
-                              {m.label} ({m.utilizationPct}%)
-                            </label>
-                          );
-                        })}
-                      </div>
+                          {(summary?.existingClients ?? []).map((c) => (
+                            <option key={c.id} value={c.id}>
+                              Existing: {c.name} ({c.id})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Acceptance Reference / Note
+                        <input
+                          type="text"
+                          value={acceptNote}
+                          onChange={(e) => setAcceptNote(e.target.value)}
+                          placeholder="e.g. Confirmed via Deal Room / Email"
+                        />
+                      </label>
                     </div>
-                  )}
 
-                  <div className="row" style={{ marginTop: ".65rem" }}>
-                    <label style={{ display: "inline-flex", alignItems: "center" }}>
-                      <input
-                        type="checkbox"
-                        checked={acceptCreateOnboarding}
-                        onChange={(e) => setAcceptCreateOnboarding(e.target.checked)}
-                      />
-                      Generate client onboarding link & kickoff task
-                    </label>
-                    <label style={{ display: "inline-flex", alignItems: "center" }}>
-                      <input
-                        type="checkbox"
-                        checked={acceptCreateRetainer}
-                        onChange={(e) => setAcceptCreateRetainer(e.target.checked)}
-                      />
-                      Create active retainer record (auto-invoice off, no charge)
-                    </label>
-                  </div>
+                    {(summary?.capacity.activeManagers.length ?? 0) > 0 && (
+                      <div style={{ marginTop: ".65rem" }}>
+                        <div
+                          className="muted"
+                          style={{ marginBottom: ".35rem" }}
+                        >
+                          Assign Delivery Managers to New Client Workspace:
+                        </div>
+                        <div className="row">
+                          {(summary?.capacity.activeManagers ?? []).map((m) => {
+                            const checked = acceptManagers.includes(m.id);
+                            return (
+                              <label
+                                key={m.id}
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(e) =>
+                                    setAcceptManagers((prev) =>
+                                      e.target.checked
+                                        ? [...prev, m.id]
+                                        : prev.filter((id) => id !== m.id),
+                                    )
+                                  }
+                                />
+                                {m.label} ({m.utilizationPct}%)
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
-                  <div className="row" style={{ marginTop: ".75rem" }}>
-                    <button
-                      type="button"
-                      className="primary"
-                      disabled={busy}
-                      onClick={() => void handleAccept()}
-                    >
-                      Record Acceptance (v{selectedProposal.version}) & Launch Onboarding
-                    </button>
+                    <div className="row" style={{ marginTop: ".65rem" }}>
+                      <label
+                        style={{ display: "inline-flex", alignItems: "center" }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={acceptCreateOnboarding}
+                          onChange={(e) =>
+                            setAcceptCreateOnboarding(e.target.checked)
+                          }
+                        />
+                        Generate client onboarding link & kickoff task
+                      </label>
+                      <label
+                        style={{ display: "inline-flex", alignItems: "center" }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={acceptCreateRetainer}
+                          onChange={(e) =>
+                            setAcceptCreateRetainer(e.target.checked)
+                          }
+                        />
+                        Create active retainer record (auto-invoice off, no
+                        charge)
+                      </label>
+                    </div>
+
+                    <div className="row" style={{ marginTop: ".75rem" }}>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={busy}
+                        onClick={() => void handleAccept()}
+                      >
+                        Record Acceptance (v{selectedProposal.version}) & Launch
+                        Onboarding
+                      </button>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
               {/* Accepted Outcome Summary */}
               {selectedProposal.status === "accepted" && (
                 <div className="gtm-notice" style={{ marginTop: "1rem" }}>
-                  <strong>Accepted Snapshot (v{selectedProposal.acceptedVersion ?? selectedProposal.version})</strong>
+                  <strong>
+                    Accepted Snapshot (v
+                    {selectedProposal.acceptedVersion ??
+                      selectedProposal.version}
+                    )
+                  </strong>
                   <div>
-                    Accepted at {selectedProposal.acceptedAt.slice(0, 16).replace("T", " ")} by{" "}
-                    {selectedProposal.acceptedBy}
+                    Accepted at{" "}
+                    {selectedProposal.acceptedAt.slice(0, 16).replace("T", " ")}{" "}
+                    by {selectedProposal.acceptedBy}
                     {selectedProposal.acceptedByClient
                       ? ` · Client signer: ${selectedProposal.acceptedByClient}`
                       : ""}
                   </div>
                   <div>
-                    Paid Client Workspace: <strong>{selectedProposal.convertedClientName}</strong> (
+                    Paid Client Workspace:{" "}
+                    <strong>{selectedProposal.convertedClientName}</strong> (
                     <code>{selectedProposal.convertedClientId}</code>)
-                    {selectedProposal.retainerId ? ` · Retainer ID: ${selectedProposal.retainerId}` : ""}
-                    {selectedProposal.onboardingPath ? ` · Onboarding Path: ${selectedProposal.onboardingPath}` : ""}
+                    {selectedProposal.retainerId
+                      ? ` · Retainer ID: ${selectedProposal.retainerId}`
+                      : ""}
+                    {selectedProposal.onboardingPath
+                      ? ` · Onboarding Path: ${selectedProposal.onboardingPath}`
+                      : ""}
                   </div>
                   <div className="muted">
-                    No automatic payment was charged. Use Client Operations → Revenue to draft invoices manually when ready.
+                    No automatic payment was charged. Use Client Operations →
+                    Revenue to draft invoices manually when ready.
                   </div>
                 </div>
               )}
@@ -2447,7 +2809,9 @@ export default function PricingPanel({
             </p>
             {summary.capacity.activeManagers.length === 0 ? (
               <div className="gtm-notice">
-                No active manager access codes found. Create managers in Platform Management → Team to track per-manager delivery capacity.
+                No active manager access codes found. Create managers in
+                Platform Management → Team to track per-manager delivery
+                capacity.
               </div>
             ) : (
               <div className="gtm-table-wrap">
@@ -2464,7 +2828,9 @@ export default function PricingPanel({
                   <tbody>
                     {summary.capacity.activeManagers.map((m) => (
                       <tr key={m.id}>
-                        <td><strong>{m.label}</strong></td>
+                        <td>
+                          <strong>{m.label}</strong>
+                        </td>
                         <td>{m.activeClientCount}</td>
                         <td>{m.committedHours}h</td>
                         <td>{m.capacityHours}h</td>
@@ -2480,9 +2846,13 @@ export default function PricingPanel({
           </section>
 
           <section className="panel">
-            <h3>Shared Agency Capacity & Margin Assumptions (Synced with Founder)</h3>
+            <h3>
+              Shared Agency Capacity & Margin Assumptions (Synced with Founder)
+            </h3>
             <p className="muted" style={{ marginBottom: ".75rem" }}>
-              Admin-only planning baselines shared between Pricing and Founder Cockpit. Changes here affect floor-margin checks and capacity projections.
+              Admin-only planning baselines shared between Pricing and Founder
+              Cockpit. Changes here affect floor-margin checks and capacity
+              projections.
             </p>
             <div className="fields">
               <label>
@@ -2494,7 +2864,13 @@ export default function PricingPanel({
                   value={settingsDraft.managerMonthlyCapacityHours}
                   onChange={(e) =>
                     setSettingsDraft((s) =>
-                      s ? { ...s, managerMonthlyCapacityHours: Number(e.target.value) || 140 } : s,
+                      s
+                        ? {
+                            ...s,
+                            managerMonthlyCapacityHours:
+                              Number(e.target.value) || 140,
+                          }
+                        : s,
                     )
                   }
                 />
@@ -2508,7 +2884,12 @@ export default function PricingPanel({
                   value={settingsDraft.managedHoursPerClient}
                   onChange={(e) =>
                     setSettingsDraft((s) =>
-                      s ? { ...s, managedHoursPerClient: Number(e.target.value) || 32 } : s,
+                      s
+                        ? {
+                            ...s,
+                            managedHoursPerClient: Number(e.target.value) || 32,
+                          }
+                        : s,
                     )
                   }
                 />
@@ -2522,7 +2903,13 @@ export default function PricingPanel({
                   value={settingsDraft.assistedHoursPerClient}
                   onChange={(e) =>
                     setSettingsDraft((s) =>
-                      s ? { ...s, assistedHoursPerClient: Number(e.target.value) || 16 } : s,
+                      s
+                        ? {
+                            ...s,
+                            assistedHoursPerClient:
+                              Number(e.target.value) || 16,
+                          }
+                        : s,
                     )
                   }
                 />
@@ -2536,7 +2923,13 @@ export default function PricingPanel({
                   value={settingsDraft.managerMonthlySalaryInr}
                   onChange={(e) =>
                     setSettingsDraft((s) =>
-                      s ? { ...s, managerMonthlySalaryInr: Number(e.target.value) || 0 } : s,
+                      s
+                        ? {
+                            ...s,
+                            managerMonthlySalaryInr:
+                              Number(e.target.value) || 0,
+                          }
+                        : s,
                     )
                   }
                 />
@@ -2550,7 +2943,12 @@ export default function PricingPanel({
                   value={settingsDraft.agencyFixedOverheadInr}
                   onChange={(e) =>
                     setSettingsDraft((s) =>
-                      s ? { ...s, agencyFixedOverheadInr: Number(e.target.value) || 0 } : s,
+                      s
+                        ? {
+                            ...s,
+                            agencyFixedOverheadInr: Number(e.target.value) || 0,
+                          }
+                        : s,
                     )
                   }
                 />
@@ -2564,7 +2962,12 @@ export default function PricingPanel({
                   value={settingsDraft.aiToolCostPerClientInr}
                   onChange={(e) =>
                     setSettingsDraft((s) =>
-                      s ? { ...s, aiToolCostPerClientInr: Number(e.target.value) || 0 } : s,
+                      s
+                        ? {
+                            ...s,
+                            aiToolCostPerClientInr: Number(e.target.value) || 0,
+                          }
+                        : s,
                     )
                   }
                 />
@@ -2578,7 +2981,12 @@ export default function PricingPanel({
                   value={settingsDraft.floorGrossMarginPct}
                   onChange={(e) =>
                     setSettingsDraft((s) =>
-                      s ? { ...s, floorGrossMarginPct: Number(e.target.value) || 35 } : s,
+                      s
+                        ? {
+                            ...s,
+                            floorGrossMarginPct: Number(e.target.value) || 35,
+                          }
+                        : s,
                     )
                   }
                 />
@@ -2592,7 +3000,12 @@ export default function PricingPanel({
                   value={settingsDraft.targetGrossMarginPct}
                   onChange={(e) =>
                     setSettingsDraft((s) =>
-                      s ? { ...s, targetGrossMarginPct: Number(e.target.value) || 50 } : s,
+                      s
+                        ? {
+                            ...s,
+                            targetGrossMarginPct: Number(e.target.value) || 50,
+                          }
+                        : s,
                     )
                   }
                 />

@@ -1555,14 +1555,19 @@ export function CampaignWorkspace() {
         {campaigns.map((c) => {
           const fin = campaignFinancials(c);
           const readyCount = readiness(c).filter((s) => s.done).length;
+          const isSelected = activeSection === c.id;
           return (
             <button
               key={c.id}
               type="button"
               disabled={busy}
-              aria-pressed={activeSection === c.id}
+              aria-pressed={isSelected}
               onClick={() => go(c.id)}
-              className="cursor-pointer rounded-2xl border border-[#143D32]/15 bg-white p-4 text-left hover:border-[#6E9B87]"
+              className={
+                isSelected
+                  ? "cursor-pointer rounded-2xl border border-[#143D32] bg-[#143D32] p-4 text-left text-white shadow-sm"
+                  : "cursor-pointer rounded-2xl border border-[#143D32]/15 bg-white p-4 text-left text-[#181C1B] hover:border-[#6E9B87]"
+              }
             >
               <span className="block text-base font-bold">
                 {campaignDisplayName(c)}
@@ -1679,94 +1684,94 @@ export function CampaignWorkspace() {
                     </button>
                   </div>
                 </div>
-            {intakeMsg && (
-              <div
-                role="status"
-                className="row justify-between rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950"
-              >
-                <span>{intakeMsg}</span>
-                {copiedToken && (
-                  <a
-                    href={`/onboard/${copiedToken}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="gtm-btn"
+                {intakeMsg && (
+                  <div
+                    role="status"
+                    className="row justify-between rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950"
                   >
-                    Open form <ArrowUpRight size={13} />
-                  </a>
+                    <span>{intakeMsg}</span>
+                    {copiedToken && (
+                      <a
+                        href={`/onboard/${copiedToken}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="gtm-btn"
+                      >
+                        Open form <ArrowUpRight size={13} />
+                      </a>
+                    )}
+                  </div>
                 )}
-              </div>
-            )}
-            {value.intake?.status === "pending_review" && (
-              <div
-                role="alert"
-                className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950"
-              >
-                <div className="font-semibold">
-                  Client submitted updated onboarding answers on{" "}
-                  {new Date(value.intake.submittedAt).toLocaleString()}.
-                </div>
-                <p>
-                  Because this campaign already has active fees or approvals,
-                  your brief was kept safe. Apply the submitted fields or
-                  dismiss the notification.
-                </p>
-                <div className="row">
-                  <button
-                    type="button"
-                    className="gtm-btn primary"
-                    onClick={() => void resolveIntake(value.id, "apply")}
+                {value.intake?.status === "pending_review" && (
+                  <div
+                    role="alert"
+                    className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950"
                   >
-                    Apply client answers to brief
-                  </button>
-                  <button
-                    type="button"
-                    className="gtm-btn"
-                    onClick={() => void resolveIntake(value.id, "dismiss")}
-                  >
-                    Keep current brief
-                  </button>
-                </div>
-              </div>
-            )}
-            {targets ? (
-              <TargetList value={value} portfolio={p} change={change} />
-            ) : (
-              <>
-                <IntakeDossier
-                  c={value}
-                  onPromoteDormantLead={(lead) =>
-                    promoteDormantLead(value, lead)
-                  }
-                />
-                <section className="sheet space-y-3">
-                  <h3>
-                    Launch readiness ·{" "}
-                    {readiness(value).filter((s) => s.done).length}/5
-                  </h3>
-                  {readiness(value).map((s) => (
-                    <div key={s.label} className="flex items-center gap-2">
-                      {s.done ? (
-                        <CheckCircle2
-                          aria-label="Complete"
-                          className="shrink-0 text-emerald-700"
-                          size={16}
-                        />
-                      ) : (
-                        <Circle
-                          aria-label="Pending"
-                          className="shrink-0 text-stone-400"
-                          size={16}
-                        />
-                      )}
-                      {s.label}
+                    <div className="font-semibold">
+                      Client submitted updated onboarding answers on{" "}
+                      {new Date(value.intake.submittedAt).toLocaleString()}.
                     </div>
-                  ))}
-                </section>
-                <Profile value={value} change={change} />
+                    <p>
+                      Because this campaign already has active fees or
+                      approvals, your brief was kept safe. Apply the submitted
+                      fields or dismiss the notification.
+                    </p>
+                    <div className="row">
+                      <button
+                        type="button"
+                        className="gtm-btn primary"
+                        onClick={() => void resolveIntake(value.id, "apply")}
+                      >
+                        Apply client answers to brief
+                      </button>
+                      <button
+                        type="button"
+                        className="gtm-btn"
+                        onClick={() => void resolveIntake(value.id, "dismiss")}
+                      >
+                        Keep current brief
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {targets ? (
+                  <TargetList value={value} portfolio={p} change={change} />
+                ) : (
+                  <>
+                    <IntakeDossier
+                      c={value}
+                      onPromoteDormantLead={(lead) =>
+                        promoteDormantLead(value, lead)
+                      }
+                    />
+                    <section className="sheet space-y-3">
+                      <h3>
+                        Launch readiness ·{" "}
+                        {readiness(value).filter((s) => s.done).length}/5
+                      </h3>
+                      {readiness(value).map((s) => (
+                        <div key={s.label} className="flex items-center gap-2">
+                          {s.done ? (
+                            <CheckCircle2
+                              aria-label="Complete"
+                              className="shrink-0 text-emerald-700"
+                              size={16}
+                            />
+                          ) : (
+                            <Circle
+                              aria-label="Pending"
+                              className="shrink-0 text-stone-400"
+                              size={16}
+                            />
+                          )}
+                          {s.label}
+                        </div>
+                      ))}
+                    </section>
+                    <Profile value={value} change={change} />
+                  </>
+                )}
               </>
-            )}
-          </>
             ) : (
               <LaunchSetup value={value} change={change} />
             )}
