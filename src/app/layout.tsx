@@ -22,9 +22,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: `${BRAND.COMPANY_NAME} — B2B GTM Intelligence`,
+  title: `${BRAND.COMPANY_NAME} — Managed & Assisted B2B GTM`,
   description:
-    "Direct, evidence-backed B2B GTM audits covering positioning, ICP fit, security, MarTech, social footprint, and digital maturity.",
+    "Managed GTM and Assisted GTM service engagements alongside Marvoz's private B2B diagnostic audit tool.",
 };
 
 export default function RootLayout({

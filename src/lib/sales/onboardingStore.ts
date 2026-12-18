@@ -17,6 +17,7 @@ import {
   type FetchedPage,
 } from "../analyzers/websiteInfo";
 import { db, saveSetting, setting, transaction } from "../db";
+import { DEFAULT_GROWTH_LAB_ID, growthLabId, isGrowthLab } from "../gtm/lab";
 import type {
   DigitalAgeResult,
   DigitalFootprintResult,
@@ -199,12 +200,17 @@ export function registerClientId(id: string) {
 function readCampaignTx(
   id: string,
 ): { revision: number; value: Campaign } | undefined {
+  if (!clientIdSchema.safeParse(id).success) return undefined;
   const stored = setting<{ revision: number; value: Campaign }>(
     "campaign:" + id,
   );
   if (stored) return stored;
   if (isFoundingId(id)) return { revision: 0, value: seedCampaign(id) };
   return undefined;
+}
+
+export function campaignExists(id: string): boolean {
+  return Boolean(readCampaignTx(id));
 }
 
 export function loadCampaignPortfolio(): CampaignData {
@@ -255,19 +261,29 @@ export function slugifyClientId(
       .slice(0, 40)
       .replace(/-+$/g, "") || "client";
   const normalizedBase = base.length >= 2 ? base : base + "-co";
-  if (normalizedBase !== "launch" && !existingIds.has(normalizedBase)) {
+  if (
+    clientIdSchema.safeParse(normalizedBase).success &&
+    !existingIds.has(normalizedBase)
+  ) {
     return normalizedBase;
   }
   for (let i = 2; i < 1000; i++) {
     const candidate = `${normalizedBase.slice(0, 42)}-${i}`;
-    if (candidate !== "launch" && !existingIds.has(candidate)) {
+    if (
+      clientIdSchema.safeParse(candidate).success &&
+      !existingIds.has(candidate)
+    ) {
       return candidate;
     }
   }
   return `client-${crypto.randomBytes(4).toString("hex")}`;
 }
 
-function createDynamicClientTx(name: string, website = ""): Campaign {
+function createDynamicClientTx(
+  name: string,
+  website = "",
+  ownerManagerId?: string,
+): Campaign {
   const cleanName = name.trim().slice(0, 120);
   if (!cleanName) throw Error("Client name is required.");
   const cleanWebsite = website.trim();
@@ -283,6 +299,8 @@ function createDynamicClientTx(name: string, website = ""): Campaign {
     }
   }
   const existingIds = new Set<string>(readRegisteredIds());
+  existingIds.add(DEFAULT_GROWTH_LAB_ID);
+  existingIds.add(growthLabId());
   const rows = db()
     .prepare("SELECT name FROM settings WHERE name LIKE 'campaign:%'")
     .all();
@@ -294,17 +312,35 @@ function createDynamicClientTx(name: string, website = ""): Campaign {
   const campaign = blankCampaign(id, cleanName, cleanWebsite);
   saveSetting("campaign:" + id, { revision: 0, value: campaign });
   registerClientId(id);
+  const cleanManagerId = ownerManagerId?.trim();
+  if (cleanManagerId) {
+    saveSetting("gtm:service:" + id, {
+      mode: "managed",
+      managerIds: [cleanManagerId],
+    });
+  }
   return campaign;
 }
 
-export function createDynamicClient(name: string, website = ""): Campaign {
-  return transaction(() => createDynamicClientTx(name, website));
+export function createDynamicClient(
+  name: string,
+  website = "",
+  ownerManagerId?: string,
+): Campaign {
+  return transaction(() =>
+    createDynamicClientTx(name, website, ownerManagerId),
+  );
 }
 
 export function resolveCampaignIntake(
   clientId: string,
   decision: "apply" | "dismiss",
 ): { revision: number; value: Campaign } {
+  if (isGrowthLab(clientId)) {
+    throw Error(
+      "Marvoz Growth Lab is an internal agency workspace and does not use client onboarding intake.",
+    );
+  }
   return transaction(() => {
     if (!clientIdSchema.safeParse(clientId).success) {
       throw Error("Invalid client ID.");
@@ -419,6 +455,7 @@ export function createOnboardingLink(input: {
   website?: string;
   forceNew?: boolean;
   samples?: Array<{ company: string; website: string; angle?: string }>;
+  ownerManagerId?: string;
 }): OnboardingLinkRecord {
   const customSamples: CalibrationSample[] = (input.samples ?? [])
     .slice(0, 15)
@@ -430,6 +467,12 @@ export function createOnboardingLink(input: {
       verdict: "unrated",
       reason: "",
     }));
+
+  if (input.clientId && isGrowthLab(input.clientId)) {
+    throw Error(
+      "Client onboarding links are disabled for Marvoz Growth Lab (private internal agency workspace).",
+    );
+  }
 
   return transaction((sql: DatabaseSync) => {
     let campaign: Campaign;
@@ -481,6 +524,7 @@ export function createOnboardingLink(input: {
       campaign = createDynamicClientTx(
         input.clientName || "",
         input.website || "",
+        input.ownerManagerId,
       );
     }
 
@@ -537,9 +581,11 @@ export function listOnboardingLinks(): OnboardingLinkSummary[] {
   const rows = db()
     .prepare("SELECT * FROM onboarding_links ORDER BY updated_at DESC")
     .all();
-  return rows.map((row) =>
-    toSummary(mapLinkRow(row as Record<string, unknown>)),
-  );
+  return rows
+    .filter(
+      (row) => !isGrowthLab(String((row as Record<string, unknown>).client_id || "")),
+    )
+    .map((row) => toSummary(mapLinkRow(row as Record<string, unknown>)));
 }
 
 export function getActiveOnboardingByToken(
@@ -548,8 +594,9 @@ export function getActiveOnboardingByToken(
   if (!tokenPattern.test(token)) return null;
   const row = db()
     .prepare("SELECT * FROM onboarding_links WHERE token=? AND revoked=0")
-    .get(token);
-  return row ? mapLinkRow(row as Record<string, unknown>) : null;
+    .get(token) as Record<string, unknown> | undefined;
+  if (!row || isGrowthLab(String(row.client_id || ""))) return null;
+  return mapLinkRow(row);
 }
 
 export function recordOnboardingOpen(
@@ -561,10 +608,10 @@ export function recordOnboardingOpen(
   const record = transaction((sql: DatabaseSync) => {
     const row = sql
       .prepare("SELECT * FROM onboarding_links WHERE token=? AND revoked=0")
-      .get(token);
-    if (!row) return null;
+      .get(token) as Record<string, unknown> | undefined;
+    if (!row || isGrowthLab(String(row.client_id || ""))) return null;
 
-    const rawBody = parseBody(String((row as Record<string, unknown>).body));
+    const rawBody = parseBody(String(row.body));
     const events = rawBody.events ?? [];
     const lastOpen = [...events].reverse().find((e) => e.type === "opened");
     const nowMs = Date.now();
@@ -626,8 +673,8 @@ export function recordOnboardingPrefill(
   transaction((sql: DatabaseSync) => {
     const row = sql
       .prepare("SELECT * FROM onboarding_links WHERE token=? AND revoked=0")
-      .get(token);
-    if (!row) return;
+      .get(token) as Record<string, unknown> | undefined;
+    if (!row || isGrowthLab(String(row.client_id || ""))) return;
     const rawBody = parseBody(String((row as Record<string, unknown>).body));
     const now = new Date().toISOString();
     const nextBody: StoredLinkBody = {
@@ -658,8 +705,8 @@ export function saveOnboardingDraft(
   return transaction((sql: DatabaseSync) => {
     const row = sql
       .prepare("SELECT * FROM onboarding_links WHERE token=? AND revoked=0")
-      .get(token);
-    if (!row) return null;
+      .get(token) as Record<string, unknown> | undefined;
+    if (!row || isGrowthLab(String(row.client_id || ""))) return null;
     const current = mapLinkRow(row as Record<string, unknown>);
     const rawBody = parseBody(String((row as Record<string, unknown>).body));
     const nextStatus: OnboardingLinkStatus =
@@ -737,8 +784,8 @@ export function submitOnboardingAnswers(
   const result = transaction((sql: DatabaseSync) => {
     const row = sql
       .prepare("SELECT * FROM onboarding_links WHERE token=? AND revoked=0")
-      .get(token);
-    if (!row) {
+      .get(token) as Record<string, unknown> | undefined;
+    if (!row || isGrowthLab(String(row.client_id || ""))) {
       return {
         ok: false,
         notFound: true,
@@ -818,19 +865,29 @@ export function submitOnboardingAnswers(
   return result;
 }
 
-export function setOnboardingLinkRevoked(
+export function setOnboardingLinkRevokedForStaff(
   id: string,
   revoked: boolean,
-): OnboardingLinkSummary | null {
+  checkAccess?: (clientId: string) => boolean,
+):
+  | { status: "ok"; link: OnboardingLinkSummary }
+  | { status: "not_found" }
+  | { status: "forbidden" } {
   return transaction((sql: DatabaseSync) => {
     const existingRow = sql
       .prepare("SELECT * FROM onboarding_links WHERE id=?")
-      .get(id);
-    if (!existingRow) return null;
+      .get(id) as Record<string, unknown> | undefined;
+    if (!existingRow) return { status: "not_found" as const };
+    const linkClientId = String(existingRow.client_id || "");
+    if (isGrowthLab(linkClientId) && !revoked) {
+      return { status: "forbidden" as const };
+    }
+    if (checkAccess && !checkAccess(linkClientId)) {
+      return { status: "forbidden" as const };
+    }
+
     const now = new Date().toISOString();
-    const rawBody = parseBody(
-      String((existingRow as Record<string, unknown>).body),
-    );
+    const rawBody = parseBody(String(existingRow.body));
     const nextBody: StoredLinkBody = {
       ...rawBody,
       events: appendEvent(rawBody.events ?? [], {
@@ -849,8 +906,20 @@ export function setOnboardingLinkRevoked(
     const row = sql
       .prepare("SELECT * FROM onboarding_links WHERE id=?")
       .get(id);
-    return row ? toSummary(mapLinkRow(row as Record<string, unknown>)) : null;
+    if (!row) return { status: "not_found" as const };
+    return {
+      status: "ok" as const,
+      link: toSummary(mapLinkRow(row as Record<string, unknown>)),
+    };
   });
+}
+
+export function setOnboardingLinkRevoked(
+  id: string,
+  revoked: boolean,
+): OnboardingLinkSummary | null {
+  const result = setOnboardingLinkRevokedForStaff(id, revoked);
+  return result.status === "ok" ? result.link : null;
 }
 
 function stubSecurity(url: string): SecurityResult {

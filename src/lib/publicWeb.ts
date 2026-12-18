@@ -7,7 +7,8 @@ export function isPrivateOrReservedIp(value: string) {
   try {
     const address = ipaddr.process(value.replace(/^\[|\]$/g, ""));
     return (
-      address.range() !== "unicast" || (address.kind() === "ipv6" && !address.match(ipaddr.parse("2000::"), 3))
+      address.range() !== "unicast" ||
+      (address.kind() === "ipv6" && !address.match(ipaddr.parse("2000::"), 3))
     );
   } catch {
     return true;
@@ -33,13 +34,26 @@ export async function assertSafePublicHost(host: string) {
 
 export async function publicFetch(
   input: string,
-  options: { method?: string; headers?: Record<string, string>; signal?: AbortSignal; redirect?: string } = {},
+  options: {
+    method?: string;
+    headers?: Record<string, string>;
+    body?: string;
+    signal?: AbortSignal;
+    redirect?: string;
+  } = {},
   limit = 2_000_000,
 ) {
   let url = new URL(input);
+  let currentMethod = options.method || "GET";
+  let currentBody = options.body;
   const signal = options.signal || AbortSignal.timeout(8000);
   for (let redirects = 0; redirects <= 5; redirects++) {
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.port)
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      url.port
+    )
       throw Error("Only public HTTP and HTTPS sites are supported.");
     const record = await publicAddress(url.hostname);
     signal.throwIfAborted();
@@ -47,7 +61,8 @@ export async function publicFetch(
     const dispatcher = new Agent({
       connect: {
         autoSelectFamily: false,
-        lookup: (_host, _opts, callback) => callback(null, record.address, record.family),
+        lookup: (_host, _opts, callback) =>
+          callback(null, record.address, record.family),
       },
     });
     try {
@@ -56,11 +71,20 @@ export async function publicFetch(
         redirect: "manual",
         signal,
         headers: options.headers,
-        method: options.method || "GET",
+        method: currentMethod,
+        ...(currentBody !== undefined ? { body: currentBody } : {}),
       });
       const location = result.headers.get("location");
-      if (location && [301, 302, 303, 307, 308].includes(result.status) && options.redirect !== "manual") {
+      if (
+        location &&
+        [301, 302, 303, 307, 308].includes(result.status) &&
+        options.redirect !== "manual"
+      ) {
         await result.body?.cancel();
+        if ([301, 302, 303].includes(result.status)) {
+          currentMethod = "GET";
+          currentBody = undefined;
+        }
         url = new URL(location, url);
         continue;
       }
@@ -69,7 +93,8 @@ export async function publicFetch(
       if (result.body)
         for await (const bytes of result.body) {
           total += bytes.length;
-          if (total > limit) throw Error("Page exceeded the analysis size limit.");
+          if (total > limit)
+            throw Error("Page exceeded the analysis size limit.");
           chunks.push(Buffer.from(bytes));
         }
       const buffer = Buffer.concat(chunks);

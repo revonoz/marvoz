@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowUpRight,
@@ -37,9 +38,9 @@ import {
   type FeeStatus,
   type Launch,
   type Campaign,
-  type Portfolio,
+  type ScopedPortfolio,
   type Target,
-  type CampaignData,
+  type ScopedCampaignData,
   type Section,
 } from "@/lib/sales/campaign";
 import type { DormantLead } from "@/lib/sales/onboarding";
@@ -605,7 +606,7 @@ function TargetList({
   change,
 }: {
   value: Campaign;
-  portfolio: Portfolio;
+  portfolio: ScopedPortfolio;
   change: (v: Campaign) => void;
 }) {
   const [open, select] = useState("");
@@ -684,7 +685,12 @@ function TargetList({
             );
             const shared = sharedClients(portfolio, c.id, t.source).map(
               (id) => {
-                const other = portfolio[id];
+                const other = Object.prototype.hasOwnProperty.call(
+                  portfolio,
+                  id,
+                )
+                  ? portfolio[id]
+                  : undefined;
                 return other && "id" in other ? campaignDisplayName(other) : id;
               },
             );
@@ -1115,12 +1121,12 @@ function IntakeDossier({
 }
 
 export function CampaignWorkspace() {
-  const { expireSession, role } = useAdminSession();
+  const { expireSession, role, basePath } = useAdminSession();
   const isAdmin = role === "admin";
   const searchParams = useSearchParams();
   const requestedClient = searchParams.get("client") || "";
-  const [data, setData] = useState<CampaignData>();
-  const [section, setSection] = useState<Section>("capuf");
+  const [data, setData] = useState<ScopedCampaignData>();
+  const [section, setSection] = useState<Section>("");
   const [targets, showTargets] = useState(false);
   const [dirty, markDirty] = useState(false);
   const [error, setError] = useState("");
@@ -1154,18 +1160,33 @@ export function CampaignWorkspace() {
     };
   }, [attempt, expireSession]);
   useEffect(() => {
-    if (
-      data &&
-      requestedClient &&
-      requestedClient !== "launch" &&
-      requestedClient !== section &&
-      !dirty &&
-      requestedClient in data.portfolio
-    ) {
-      setSection(requestedClient);
+    if (!data || dirty) return;
+    const p = data.portfolio;
+    const isOwnCampaign = (key: string) => {
+      if (
+        !key ||
+        key === "launch" ||
+        !Object.prototype.hasOwnProperty.call(p, key)
+      )
+        return false;
+      const entry = p[key];
+      return Boolean(entry && typeof entry === "object" && "id" in entry);
+    };
+    if (requestedClient && isOwnCampaign(requestedClient)) {
+      if (section !== requestedClient) {
+        setSection(requestedClient);
+        showTargets(false);
+      }
+      return;
+    }
+    const currentValid =
+      (section === "launch" && isAdmin) || isOwnCampaign(section);
+    if (!currentValid) {
+      const firstId = portfolioCampaigns(p)[0]?.id ?? "";
+      setSection(firstId || (isAdmin ? "launch" : ""));
       showTargets(false);
     }
-  }, [data, requestedClient, section, dirty]);
+  }, [data, requestedClient, section, dirty, isAdmin]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -1195,10 +1216,30 @@ export function CampaignWorkspace() {
     );
   const { portfolio: p, revisions } = data;
   const campaigns = portfolioCampaigns(p);
-  const value =
-    !isAdmin && section === "launch"
-      ? (campaigns[0] ?? p.capuf)
-      : (p[section] ?? p.launch);
+  const ownCampaign = (key: string): Campaign | undefined => {
+    if (
+      !key ||
+      key === "launch" ||
+      !Object.prototype.hasOwnProperty.call(p, key)
+    )
+      return undefined;
+    const entry = p[key];
+    return entry && typeof entry === "object" && "id" in entry
+      ? entry
+      : undefined;
+  };
+  const activeSection: Section =
+    section === "launch" && isAdmin
+      ? "launch"
+      : ownCampaign(section)
+        ? section
+        : (campaigns[0]?.id ?? (isAdmin ? "launch" : ""));
+  const value: Launch | Campaign | undefined =
+    activeSection === "launch"
+      ? isAdmin
+        ? p.launch
+        : undefined
+      : ownCampaign(activeSection);
   const summary = portfolioSummary(p);
   const checks = [
     p.launch.domainVerified,
@@ -1208,7 +1249,8 @@ export function CampaignWorkspace() {
   ];
   const count = checks.filter(Boolean).length;
   function change(v: Launch | Campaign) {
-    setData({ ...data!, portfolio: { ...p, [section]: v }, revisions });
+    if (!activeSection) return;
+    setData({ ...data!, portfolio: { ...p, [activeSection]: v }, revisions });
     markDirty(true);
     setError("");
     setSaved(false);
@@ -1228,7 +1270,7 @@ export function CampaignWorkspace() {
   }
   function go(key: Section) {
     if (key === "launch" && !isAdmin) return;
-    if (section === key) return;
+    if (activeSection === key) return;
     if (dirty) {
       setError("Save your changes or discard them before switching clients.");
       return;
@@ -1350,7 +1392,14 @@ export function CampaignWorkspace() {
     }
   }
   async function save() {
-    const body = { revision: revisions[section] ?? 0, value };
+    if (!activeSection || !value) return;
+    const currentRevision = Object.prototype.hasOwnProperty.call(
+      revisions,
+      activeSection,
+    )
+      ? revisions[activeSection]
+      : 0;
+    const body = { revision: currentRevision, value };
     const parsed = updateSchema.safeParse(body);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -1373,8 +1422,8 @@ export function CampaignWorkspace() {
       if (!response.ok) throw Error(result.error);
       setData({
         ...data!,
-        portfolio: { ...p, [section]: result.value },
-        revisions: { ...revisions, [section]: result.revision },
+        portfolio: { ...p, [activeSection]: result.value },
+        revisions: { ...revisions, [activeSection]: result.revision },
       });
       markDirty(false);
       setSaved(true);
@@ -1410,7 +1459,7 @@ export function CampaignWorkspace() {
               type="button"
               disabled={busy}
               className="gtm-btn"
-              aria-pressed={section === "launch"}
+              aria-pressed={activeSection === "launch"}
               onClick={() => go("launch")}
             >
               Marvoz.ai setup · {count}/4
@@ -1511,7 +1560,7 @@ export function CampaignWorkspace() {
               key={c.id}
               type="button"
               disabled={busy}
-              aria-pressed={section === c.id}
+              aria-pressed={activeSection === c.id}
               onClick={() => go(c.id)}
               className="cursor-pointer rounded-2xl border border-[#143D32]/15 bg-white p-4 text-left hover:border-[#6E9B87]"
             >
@@ -1533,80 +1582,103 @@ export function CampaignWorkspace() {
           );
         })}
       </div>
-      <div className="sticky top-16 z-10 rounded-xl border border-[#143D32]/15 bg-white p-3 shadow-sm">
-        <div className="row justify-between">
-          <strong>
-            {section === "launch"
-              ? "Marvoz.ai"
-              : "id" in value
-                ? campaignDisplayName(value)
-                : section}{" "}
-            {dirty ? "· Unsaved changes" : saved ? "· Saved" : ""}
-          </strong>
-          <div className="row">
-            {dirty && (
-              <button
-                type="button"
-                className="gtm-btn"
-                disabled={busy}
-                onClick={() => {
-                  if (confirm("Discard unsaved changes and reload?")) {
-                    setData(undefined);
-                    setError("");
-                    markDirty(false);
-                    retry(attempt + 1);
-                  }
-                }}
-              >
-                Discard
-              </button>
-            )}
-            <button
-              type="button"
-              className="gtm-btn primary"
-              disabled={!dirty || busy}
-              onClick={save}
-            >
-              <Save size={14} /> {busy ? "Saving…" : "Save changes"}
-            </button>
-          </div>
-        </div>
-        {error && (
-          <div role="alert" className="pt-2 text-red-800">
-            {error}
-          </div>
-        )}
-      </div>
-      <fieldset disabled={busy} className="grid min-w-0 gap-4">
-        {"id" in value ? (
-          <>
+      {!value ? (
+        <section className="sheet space-y-2 py-8 text-center">
+          <h3>No assigned client campaigns yet</h3>
+          <p>
+            Ask an administrator to assign you to an existing client workspace,
+            or click &ldquo;Add client&rdquo; above to start a new one.
+          </p>
+          {error && (
+            <div role="alert" className="pt-2 text-red-800">
+              {error}
+            </div>
+          )}
+        </section>
+      ) : (
+        <>
+          <div className="sticky top-16 z-10 rounded-xl border border-[#143D32]/15 bg-white p-3 shadow-sm">
             <div className="row justify-between">
+              <strong>
+                {activeSection === "launch"
+                  ? "Marvoz.ai"
+                  : "id" in value
+                    ? campaignDisplayName(value)
+                    : activeSection}{" "}
+                {dirty ? "· Unsaved changes" : saved ? "· Saved" : ""}
+              </strong>
               <div className="row">
+                {dirty && (
+                  <button
+                    type="button"
+                    className="gtm-btn"
+                    disabled={busy}
+                    onClick={() => {
+                      if (confirm("Discard unsaved changes and reload?")) {
+                        setData(undefined);
+                        setError("");
+                        markDirty(false);
+                        retry(attempt + 1);
+                      }
+                    }}
+                  >
+                    Discard
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="gtm-btn"
-                  aria-pressed={!targets}
-                  onClick={() => showTargets(false)}
+                  className="gtm-btn primary"
+                  disabled={!dirty || busy}
+                  onClick={save}
                 >
-                  Onboarding
-                </button>
-                <button
-                  type="button"
-                  className="gtm-btn"
-                  aria-pressed={targets}
-                  onClick={() => showTargets(true)}
-                >
-                  Target accounts ({value.targets.length})
+                  <Save size={14} /> {busy ? "Saving…" : "Save changes"}
                 </button>
               </div>
-              <button
-                type="button"
-                className="gtm-btn"
-                onClick={() => void copyOnboardingLink(value.id)}
-              >
-                <Link2 size={14} /> Copy client onboarding link
-              </button>
             </div>
+            {error && (
+              <div role="alert" className="pt-2 text-red-800">
+                {error}
+              </div>
+            )}
+          </div>
+          <fieldset disabled={busy} className="grid min-w-0 gap-4">
+            {"id" in value ? (
+              <>
+                <div className="row justify-between">
+                  <div className="row">
+                    <button
+                      type="button"
+                      className="gtm-btn"
+                      aria-pressed={!targets}
+                      onClick={() => showTargets(false)}
+                    >
+                      Onboarding
+                    </button>
+                    <button
+                      type="button"
+                      className="gtm-btn"
+                      aria-pressed={targets}
+                      onClick={() => showTargets(true)}
+                    >
+                      Target accounts ({value.targets.length})
+                    </button>
+                  </div>
+                  <div className="row">
+                    <Link
+                      href={`${basePath}/gtm?clientId=${encodeURIComponent(value.id)}`}
+                      className="gtm-btn"
+                    >
+                      GTM workspace <ArrowUpRight size={14} />
+                    </Link>
+                    <button
+                      type="button"
+                      className="gtm-btn"
+                      onClick={() => void copyOnboardingLink(value.id)}
+                    >
+                      <Link2 size={14} /> Copy client onboarding link
+                    </button>
+                  </div>
+                </div>
             {intakeMsg && (
               <div
                 role="status"
@@ -1695,10 +1767,12 @@ export function CampaignWorkspace() {
               </>
             )}
           </>
-        ) : (
-          <LaunchSetup value={value} change={change} />
-        )}
-      </fieldset>
+            ) : (
+              <LaunchSetup value={value} change={change} />
+            )}
+          </fieldset>
+        </>
+      )}
     </div>
   );
 }

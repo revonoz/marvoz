@@ -3,6 +3,8 @@ import { db } from "../db";
 import { getReport } from "../storage";
 import { withReport, policy } from "./meter";
 import { enrich } from "./research";
+import { runNextResearchRow } from "./researchStore";
+import { runGtmTicks } from "../gtm/scheduler";
 
 export async function runNext() {
   const lease = randomUUID(),
@@ -33,22 +35,38 @@ export async function runNext() {
       const { baseFacts } = await import("./research");
       previous.facts = [
         ...baseFacts(r),
-        ...previous.facts.filter((f: { observed: string }) => f.observed === previous.checked),
+        ...previous.facts.filter(
+          (f: { observed: string }) => f.observed === previous.checked,
+        ),
       ];
       body = JSON.stringify(previous);
-    } else body = JSON.stringify(await withReport(id, () => enrich(r, !!row.extended)));
+    } else
+      body = JSON.stringify(
+        await withReport(id, () => enrich(r, !!row.extended)),
+      );
     sql
-      .prepare("UPDATE private_research SET state='ready',body=?,updated=?,lease=NULL WHERE report=? AND lease=?")
+      .prepare(
+        "UPDATE private_research SET state='ready',body=?,updated=?,lease=NULL WHERE report=? AND lease=?",
+      )
       .run(body, Date.now(), id, lease);
   } catch {
     sql
-      .prepare("UPDATE private_research SET state=?,updated=?,lease=NULL WHERE report=? AND lease=?")
-      .run(Number(row.attempt) < 3 ? "queued" : "failed", Date.now(), id, lease);
+      .prepare(
+        "UPDATE private_research SET state=?,updated=?,lease=NULL WHERE report=? AND lease=?",
+      )
+      .run(
+        Number(row.attempt) < 3 ? "queued" : "failed",
+        Date.now(),
+        id,
+        lease,
+      );
   }
   return true;
 }
 export function startWorker() {
-  const global = globalThis as typeof globalThis & { marvozWorker?: NodeJS.Timeout };
+  const global = globalThis as typeof globalThis & {
+    marvozWorker?: NodeJS.Timeout;
+  };
   if (global.marvozWorker) return;
   let running = false;
   global.marvozWorker = setInterval(async () => {
@@ -56,8 +74,14 @@ export function startWorker() {
     running = true;
     try {
       await runNext();
+      await runNextResearchRow();
     } catch {
       console.error("Private research queue unavailable");
+    }
+    try {
+      await runGtmTicks();
+    } catch {
+      console.error("GTM scheduler tick unavailable");
     } finally {
       running = false;
     }

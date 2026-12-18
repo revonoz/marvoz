@@ -6,14 +6,14 @@ import {
   adminFetch,
   useAdminSession,
 } from "@/components/admin/AdminShell";
-import type { SearchProvider } from "@/lib/webSearch";
+import type { EnrichmentProvider } from "@/lib/webSearch";
 
 export function SearchKeyField({
   provider,
   status,
   onStatus,
 }: {
-  provider: SearchProvider;
+  provider: EnrichmentProvider;
   status: string;
   onStatus: (s: string) => void;
 }) {
@@ -27,7 +27,11 @@ export function SearchKeyField({
       ? "SerpApi"
       : provider === "firecrawl"
         ? "Firecrawl"
-        : "Exa";
+        : provider === "hunter"
+          ? "Hunter.io"
+          : provider === "apollo"
+            ? "Apollo.io"
+            : "Exa";
   const configured = status === "encrypted" || status === "environment";
   async function submit(action: "save" | "test" | "remove") {
     if (
@@ -85,10 +89,14 @@ export function SearchKeyField({
         {name} API key
         <span className="ml-auto text-xs font-medium text-[#555E5B]">
           {provider === "serpapi"
-            ? "Primary social discovery"
+            ? "Primary social & LinkedIn discovery"
             : provider === "firecrawl"
               ? "Website crawling & extraction"
-              : "Primary web search"}
+              : provider === "hunter"
+                ? "Work email waterfall (Step 1)"
+                : provider === "apollo"
+                  ? "Work email waterfall (Step 2)"
+                  : "Primary web search"}
         </span>
       </label>
       <p className="mt-1 text-xs text-[#555E5B]">

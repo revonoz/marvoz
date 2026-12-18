@@ -107,8 +107,18 @@ export const accountSchema = z.object({
   value: amount,
 });
 export type Account = z.infer<typeof accountSchema>;
-export const initialAccount: Account = { stage: "New", notes: "", followUp: "", value: 0 };
-export type Barrier = { topic: Topic; finding: string; impact: string; help: string };
+export const initialAccount: Account = {
+  stage: "New",
+  notes: "",
+  followUp: "",
+  value: 0,
+};
+export type Barrier = {
+  topic: Topic;
+  finding: string;
+  impact: string;
+  help: string;
+};
 export type Guidance = {
   barriers: Barrier[];
   services: { name: string; description: string; cta: string; topic: Topic }[];
@@ -118,12 +128,18 @@ export type Guidance = {
   coverage: string;
 };
 export function barriers(r: FullReport): Barrier[] {
-  const { websiteInfo: w, security: s, socialFootprint: soc, digitalFootprint: d } = r.analyzers;
+  const {
+    websiteInfo: w,
+    security: s,
+    socialFootprint: soc,
+    digitalFootprint: d,
+  } = r.analyzers;
   const f = w.funnel,
     m = s.emailDeliverability;
   const list: Barrier[] = [];
   function add(topic: Topic, finding: string, impact: string, help: string) {
-    if (!list.some((b) => b.topic === topic)) list.push({ topic, finding, impact, help });
+    if (!list.some((b) => b.topic === topic))
+      list.push({ topic, finding, impact, help });
   }
   if (!w.reachable) return list;
   if (
@@ -141,14 +157,21 @@ export function barriers(r: FullReport): Barrier[] {
       "An interested buyer may have to search for a next step.",
       "We can review how a qualified buyer reaches your team.",
     );
-  if (f.maxFormFields > 6 && !f.bookingTools.length && !f.interactiveDemoTools?.length)
+  if (
+    f.maxFormFields > 6 &&
+    !f.bookingTools.length &&
+    !f.interactiveDemoTools?.length
+  )
     add(
       "Inbound",
       "A potential enquiry form has " + f.maxFormFields + " visible controls.",
       "A longer form may discourage early enquiries. Optional fields and actual completion rates need checking.",
       "We can review which details your team needs at first contact.",
     );
-  if (r.scoring.positioningAudit && r.scoring.positioningAudit.fiveSecondVerdict !== "Clear")
+  if (
+    r.scoring.positioningAudit &&
+    r.scoring.positioningAudit.fiveSecondVerdict !== "Clear"
+  )
     add(
       "Positioning",
       "The opening message leaves the buyer or use case unclear.",
@@ -178,7 +201,9 @@ export function barriers(r: FullReport): Barrier[] {
   if (
     soc.hasLinkedIn &&
     soc.linkedInOnSite === false &&
-    soc.profiles.some((p) => p.platform === "LinkedIn" && p.status === "verified")
+    soc.profiles.some(
+      (p) => p.platform === "LinkedIn" && p.status === "verified",
+    )
   )
     add(
       "Social",
@@ -198,9 +223,18 @@ export function barriers(r: FullReport): Barrier[] {
 export function guidance(r: FullReport, p: Plan): Guidance {
   const gaps = barriers(r);
   const services = gaps
-    .flatMap((g) => p.services.filter((s) => s.topic === g.topic && s.active && s.description).slice(0, 1))
+    .flatMap((g) =>
+      p.services
+        .filter((s) => s.topic === g.topic && s.active && s.description)
+        .slice(0, 1),
+    )
     .slice(0, 5)
-    .map(({ name, description, cta, topic }) => ({ name, description, cta, topic }));
+    .map(({ name, description, cta, topic }) => ({
+      name,
+      description,
+      cta,
+      topic,
+    }));
   const stack = r.analyzers.digitalFootprint.martech;
   return {
     tracking: !!(stack?.adPixels?.length || stack?.abmAndIntent?.length),
@@ -239,11 +273,26 @@ export type Fact = {
   date?: string;
   status: "Observed" | "Discovered" | "Inferred";
 };
-export type Dataset = { facts: Fact[]; failures: string[]; checked: string; extended: boolean };
-export const providerNames = ["serpapi", "exa", "firecrawl", "gemini"] as const;
+export type Dataset = {
+  facts: Fact[];
+  failures: string[];
+  checked: string;
+  extended: boolean;
+};
+export const providerNames = [
+  "serpapi",
+  "exa",
+  "firecrawl",
+  "gemini",
+  "hunter",
+  "apollo",
+  "vendors",
+] as const;
 export type Provider = (typeof providerNames)[number];
 const cap = z.number().int().min(0).max(10000000);
 const limits = z.object({ scan: cap, month: cap, rate: amount });
+const defaultEmailLimits = { scan: 25, month: 500, rate: 0 };
+const defaultVendorLimits = { scan: 100, month: 2000, rate: 0 };
 export const policySchema = z.object({
   auto: z.boolean(),
   hours: cap,
@@ -253,6 +302,9 @@ export const policySchema = z.object({
   exa: limits,
   firecrawl: limits,
   gemini: limits,
+  hunter: limits.default(defaultEmailLimits),
+  apollo: limits.default(defaultEmailLimits),
+  vendors: limits.default(defaultVendorLimits),
 });
 export type Policy = z.infer<typeof policySchema>;
 export const defaultPolicy: Policy = {
@@ -264,4 +316,7 @@ export const defaultPolicy: Policy = {
   exa: { scan: 18, month: 500, rate: 0 },
   firecrawl: { scan: 15, month: 500, rate: 0 },
   gemini: { scan: 12, month: 500, rate: 0 },
+  hunter: { scan: 25, month: 500, rate: 0 },
+  apollo: { scan: 25, month: 500, rate: 0 },
+  vendors: { scan: 100, month: 2000, rate: 0 },
 };

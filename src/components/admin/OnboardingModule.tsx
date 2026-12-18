@@ -28,7 +28,7 @@ export function OnboardingModule() {
   const [links, setLinks] = useState<OnboardingLinkSummary[]>();
   const [clients, setClients] = useState<ClientMeta[]>([]);
   const [mode, setMode] = useState<"existing" | "new">("existing");
-  const [clientId, setClientId] = useState("capuf");
+  const [clientId, setClientId] = useState("");
   const [forceNew, setForceNew] = useState(false);
   const [clientName, setClientName] = useState("");
   const [website, setWebsite] = useState("");
@@ -59,9 +59,9 @@ export function OnboardingModule() {
       setLinks(data.links || []);
       const list = data.clients || [];
       setClients(list);
-      if (list.length && !list.some((c) => c.id === clientId)) {
-        setClientId(list[0].id);
-      }
+      setClientId((prev) =>
+        prev && list.some((c) => c.id === prev) ? prev : (list[0]?.id ?? ""),
+      );
     } catch (e) {
       if (e instanceof AdminUnauthorizedError) expireSession();
       else
@@ -69,7 +69,7 @@ export function OnboardingModule() {
           e instanceof Error ? e.message : "Could not load onboarding links.",
         );
     }
-  }, [clientId, expireSession]);
+  }, [expireSession]);
 
   useEffect(() => {
     void load();
@@ -236,14 +236,19 @@ export function OnboardingModule() {
                 Select client campaign
                 <select
                   value={clientId}
+                  disabled={clients.length === 0}
                   onChange={(e) => setClientId(e.target.value)}
                 >
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                      {c.website ? ` (${c.website})` : ""}
-                    </option>
-                  ))}
+                  {clients.length === 0 ? (
+                    <option value="">No assigned clients available</option>
+                  ) : (
+                    clients.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                        {c.website ? ` (${c.website})` : ""}
+                      </option>
+                    ))
+                  )}
                 </select>
               </label>
               <label className="py-2">
@@ -355,7 +360,11 @@ export function OnboardingModule() {
             ))}
           </div>
 
-          <button type="submit" disabled={busy} className="gtm-btn primary">
+          <button
+            type="submit"
+            disabled={busy || (mode === "existing" && !clientId)}
+            className="gtm-btn primary"
+          >
             <Link2 className="h-3.5 w-3.5" />
             {busy
               ? "Creating…"

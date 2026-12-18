@@ -1,4 +1,11 @@
 import { z } from "zod";
+import {
+  PLAYBOOK_IDS,
+  composePlaybooks,
+  detectPlaybookFromText,
+  isPlaybookId,
+  type PlaybookId,
+} from "../gtm/playbooks";
 
 export const onboardingSteps = [
   {
@@ -121,6 +128,15 @@ export const engagementModels = [
   "B2B SaaS / Subscription",
   "Custom Manufacturing / Contract Supply",
   "Industrial / Product Design Studio",
+  "Executive Search / Specialist Staffing",
+  "Healthcare / MedTech B2B Supply or SaaS",
+  "Annual Institutional License / Cohort Program",
+  "Advisory Retainer / Milestone Mandate",
+  "Contract Logistics / Rate-Card & SLA",
+  "Commercial Lease / Built-to-Suit / Sales Mandate",
+  "Corporate Contract / Event Block / Retainer",
+  "Wholesale Trade Supply / Dealer Distribution",
+  "D2C / Omnichannel E-Commerce",
 ] as const;
 
 const short = z.string().trim().max(320);
@@ -240,6 +256,14 @@ export const intakeAnswersSchema = z.strictObject({
       detectedTech: z.array(z.string().max(120)).max(30),
     })
     .nullable(),
+  playbookId: z.union([z.literal(""), z.enum(PLAYBOOK_IDS)]).optional(),
+  secondaryPlaybookIds: z.array(z.enum(PLAYBOOK_IDS)).max(3).optional(),
+  industryResponses: z
+    .record(z.string().trim().min(1).max(64), z.string().trim().max(1200))
+    .refine((r) => Object.keys(r).length <= 40, {
+      message: "Too many tailored industry responses.",
+    })
+    .optional(),
 });
 
 export type IntakeAnswers = z.infer<typeof intakeAnswersSchema>;
@@ -255,6 +279,7 @@ export type IntakeRecord = z.infer<typeof intakeRecordSchema>;
 export function emptyIntakeAnswers(seed?: {
   companyName?: string;
   website?: string;
+  playbookId?: PlaybookId | "";
 }): IntakeAnswers {
   return {
     company: {
@@ -340,6 +365,116 @@ export function emptyIntakeAnswers(seed?: {
       authorizedSignoff: false,
     },
     prefillMeta: null,
+    playbookId: seed?.playbookId ?? "",
+    secondaryPlaybookIds: [],
+    industryResponses: {},
+  };
+}
+
+export function resolveIntakePlaybook(answers: IntakeAnswers): {
+  primaryId: PlaybookId | null;
+  secondaryIds: PlaybookId[];
+} {
+  const explicit = isPlaybookId(answers.playbookId) ? answers.playbookId : null;
+  const detected =
+    explicit ??
+    detectPlaybookFromText(
+      [
+        answers.company.industry,
+        answers.company.primaryOffer,
+        answers.company.engagementModel,
+        answers.icp.targetIndustries,
+      ].join(" "),
+    );
+  const secondaryIds = (answers.secondaryPlaybookIds ?? []).filter(
+    (id): id is PlaybookId => isPlaybookId(id) && id !== detected,
+  );
+  return { primaryId: detected, secondaryIds };
+}
+
+export function applyPlaybookDefaultsToIntake(
+  answers: IntakeAnswers,
+  primaryId: PlaybookId,
+  secondaryIds: readonly PlaybookId[] = [],
+  overwrite = false,
+): IntakeAnswers {
+  const composed = composePlaybooks(primaryId, secondaryIds);
+  const pick = (current: string, suggested: string) =>
+    overwrite ? suggested || current : current.trim() ? current : suggested;
+
+  const knownOutbound = new Set<string>(outboundChannelOptions);
+  const matchingOutbound = composed.channels.filter((ch) =>
+    knownOutbound.has(ch),
+  );
+  const mergedOutbound =
+    overwrite && matchingOutbound.length > 0
+      ? matchingOutbound
+      : answers.outbound.approvedChannels.length > 0
+        ? answers.outbound.approvedChannels
+        : matchingOutbound.length > 0
+          ? matchingOutbound
+          : answers.outbound.approvedChannels;
+
+  return {
+    ...answers,
+    playbookId: composed.primaryId,
+    secondaryPlaybookIds: composed.secondaryIds,
+    industryResponses: answers.industryResponses ?? {},
+    company: {
+      ...answers.company,
+      industry: pick(answers.company.industry, composed.label),
+      engagementModel: pick(
+        answers.company.engagementModel,
+        composed.stepHints.company?.engagementModelDefault ?? "",
+      ),
+    },
+    icp: {
+      ...answers.icp,
+      targetIndustries: pick(
+        answers.icp.targetIndustries,
+        composed.icp.industries.join(", "),
+      ),
+      targetGeographies: pick(
+        answers.icp.targetGeographies,
+        composed.icp.geographies.join(", "),
+      ),
+      companySizeBands: pick(
+        answers.icp.companySizeBands,
+        composed.icp.companySize,
+      ),
+      decisionMakers: pick(
+        answers.icp.decisionMakers,
+        composed.roles.join(", "),
+      ),
+      technicalQualifiers: pick(
+        answers.icp.technicalQualifiers,
+        composed.icp.qualifiers.join("; "),
+      ),
+    },
+    signals: {
+      ...answers.signals,
+      buyingTriggers: pick(
+        answers.signals.buyingTriggers,
+        composed.triggers.join("; "),
+      ),
+      hardDisqualifiers: pick(
+        answers.signals.hardDisqualifiers,
+        composed.icp.disqualifiers.join("; "),
+      ),
+    },
+    outbound: {
+      ...answers.outbound,
+      approvedChannels: mergedOutbound,
+    },
+    handoff: {
+      ...answers.handoff,
+      qualificationRule:
+        overwrite && composed.stepHints.handoff?.qualificationRule
+          ? composed.stepHints.handoff.qualificationRule
+          : answers.handoff.qualificationRule ||
+            composed.stepHints.handoff?.qualificationRule ||
+            "",
+    },
   };
 }
 

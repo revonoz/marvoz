@@ -1,11 +1,22 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { db, transaction, setting, digest } from "../db";
-import { defaultPolicy, initialPlan, type Provider, type Policy, type Plan } from "./model";
+import {
+  defaultPolicy,
+  initialPlan,
+  type Provider,
+  type Policy,
+  type Plan,
+} from "./model";
 export const plan = () => setting<Plan>("salesPlan") ?? initialPlan;
-export const policy = () => setting<Policy>("researchPolicy") ?? defaultPolicy;
+export const policy = (): Policy => ({
+  ...defaultPolicy,
+  ...(setting<Partial<Policy>>("researchPolicy") ?? {}),
+});
 const context = new AsyncLocalStorage<string>();
-export const withReport = <T>(id: string, fn: () => Promise<T>) => context.run(id, fn);
-const month = () => Date.parse(new Date().toISOString().slice(0, 7) + "-01T00:00:00Z");
+export const withReport = <T>(id: string, fn: () => Promise<T>) =>
+  context.run(id, fn);
+const month = () =>
+  Date.parse(new Date().toISOString().slice(0, 7) + "-01T00:00:00Z");
 export function usage(report?: string) {
   return db()
     .prepare(
@@ -42,9 +53,13 @@ export function reserveCall(provider: Provider, estimate?: number, tokens = 0) {
       Number(used.n) >= limits.scan ||
       Number(monthly.n) >= limits.month ||
       Number(used.tokens) + tokens > p.maxTokens ||
-      (p.maxCost > 0 && (Number(used.cost) + cost > p.maxCost || (!cost && provider !== "gemini")));
+      (p.maxCost > 0 &&
+        (Number(used.cost) + cost > p.maxCost ||
+          (!cost && provider !== "gemini")));
     const id = sql
-      .prepare("INSERT INTO usage_log(report,provider,at,status,cost,tokens) VALUES(?,?,?,?,?,?)")
+      .prepare(
+        "INSERT INTO usage_log(report,provider,at,status,cost,tokens) VALUES(?,?,?,?,?,?)",
+      )
       .run(
         report,
         provider,
@@ -57,9 +72,15 @@ export function reserveCall(provider: Provider, estimate?: number, tokens = 0) {
   });
   if (result === null) throw Error("Research allowance reached");
   return (status: string, actual = cost, count = tokens) =>
-    db().prepare("UPDATE usage_log SET status=?,cost=?,tokens=? WHERE id=?").run(status, actual, count, result);
+    db()
+      .prepare("UPDATE usage_log SET status=?,cost=?,tokens=? WHERE id=?")
+      .run(status, actual, count, result);
 }
-export async function metered<T>(provider: Provider, identity: string, fn: () => Promise<T>): Promise<T> {
+export async function metered<T>(
+  provider: Provider,
+  identity: string,
+  fn: () => Promise<T>,
+): Promise<T> {
   const report = context.getStore();
   if (!report) return fn();
   const key = digest(provider + "|" + identity),
@@ -71,7 +92,9 @@ export async function metered<T>(provider: Provider, identity: string, fn: () =>
       .get(key, now - ttl);
     if (row) {
       db()
-        .prepare("INSERT INTO usage_log(report,provider,at,status,cost,tokens) VALUES(?,?,?,'cached',0,0)")
+        .prepare(
+          "INSERT INTO usage_log(report,provider,at,status,cost,tokens) VALUES(?,?,?,'cached',0,0)",
+        )
         .run(report, provider, now);
       return JSON.parse(String(row.body)) as T;
     }
@@ -80,11 +103,19 @@ export async function metered<T>(provider: Provider, identity: string, fn: () =>
   try {
     const value = await fn();
     const body = JSON.stringify(value);
-    if (ttl && body && body.length < 2000000 && value && (!Array.isArray(value) || value.length)) {
+    if (
+      ttl &&
+      body &&
+      body.length < 2000000 &&
+      value &&
+      (!Array.isArray(value) || value.length)
+    ) {
       db()
         .prepare("DELETE FROM source_cache WHERE at<?")
         .run(now - ttl);
-      db().prepare("INSERT OR REPLACE INTO source_cache VALUES(?,?,?)").run(key, now, body);
+      db()
+        .prepare("INSERT OR REPLACE INTO source_cache VALUES(?,?,?)")
+        .run(key, now, body);
       db().exec(
         "DELETE FROM source_cache WHERE key IN (SELECT key FROM source_cache ORDER BY at DESC LIMIT -1 OFFSET 200)",
       );

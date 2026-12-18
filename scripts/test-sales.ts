@@ -5,7 +5,7 @@ import {
   extractAuthorityFromHits,
   extractLinkedInSerpSnippet,
 } from "../src/lib/analyzers/socialDiscovery";
-import { db, saveSetting, closeDb } from "../src/lib/db";
+import { db, saveSetting, setting, closeDb } from "../src/lib/db";
 import {
   defaultPolicy,
   initialPlan,
@@ -73,7 +73,36 @@ import {
   getManagerSession,
   getStaffRole,
 } from "../src/lib/auth";
+import {
+  evaluateColumnCondition,
+  interpolateResearchPrompt,
+  parseResearchRowsFromText,
+} from "../src/lib/sales/researchTable";
+import { generatePromptWithAi } from "../src/lib/sales/researchEngine";
+import {
+  createResearchTable,
+  getResearchTable,
+  listResearchTables,
+  promoteRowsToCampaign,
+  queueResearchRun,
+  runNextResearchRow,
+  updateResearchTable,
+} from "../src/lib/sales/researchStore";
+import { executeResearchRow } from "../src/lib/sales/researchEngine";
+import { runEmailWaterfall } from "../src/lib/emailWaterfall";
+import {
+  FREE_PUBLIC_CONNECTORS,
+  VENDOR_CATALOG,
+} from "../src/lib/dataVendorsCatalog";
+import {
+  extractByDotPath,
+  redactSecretText,
+  redactSafeUrl,
+  runVendorOrHttpColumn,
+} from "../src/lib/dataVendors";
+import { storeVendorKey, vendorKey, vendorKeyStatus } from "../src/lib/vault";
 import type { FullReport } from "../src/lib/types";
+import { testGtm } from "./test-gtm";
 export async function testSales(r: FullReport) {
   assert.deepEqual(scenario(2000, 40, 10, 10000, 2, 3), {
     rate: 0.25,
@@ -844,13 +873,493 @@ export async function testSales(r: FullReport) {
   assert.equal(await getStaffRole(fakeReq), null);
   assert.equal(redeemManagerCode(unlimitedMgr.code).valid, false);
 
+  // Marvoz AI Research Tables: interpolation, waterfalls, 1-run fan-out, citation guard, test_3, email waterfall & promotion
+  const presetTable = createResearchTable({
+    name: "CAPUF Marvoz AI Unit",
+    clientId: "capuf",
+    useClientPreset: true,
+    seedSource: "none",
+    rowsText: [
+      "Company,Website",
+      "Monnit,https://monnit.com",
+      "BadFit Bakery,https://bakery.example",
+      "Delta Automation,https://deltaauto.example",
+      "Fourth Plant,https://fourthplant.example",
+    ].join("\n"),
+  });
+  assert.equal(presetTable.rowCount, 4);
+  assert.equal(presetTable.columns.length, 6); // 4 base + 2 fanned-out companion columns
+  assert.ok(
+    presetTable.columns.some(
+      (c) =>
+        c.kind === "extracted_field" && c.sourceFieldKey === "buying_signal",
+    ),
+  );
+  assert.equal(
+    listResearchTables().some((t) => t.id === presetTable.id),
+    true,
+  );
+
+  // Interpolation & condition checks
+  assert.match(
+    interpolateResearchPrompt(
+      "Check {{company}} at {{domain}} for {{client_offer}}",
+      {
+        row: {
+          company: "Monnit",
+          website: "https://monnit.com",
+          domain: "monnit.com",
+        },
+        cells: {},
+        columns: presetTable.columns,
+        campaign: seedCampaign("capuf"),
+      },
+    ),
+    /Monnit at monnit\.com/,
+  );
+  assert.equal(evaluateColumnCondition(null, {}).met, true);
+  assert.equal(
+    evaluateColumnCondition({ columnId: "icp_fit", operator: "is_true" }, {})
+      .waitForUpstream,
+    true,
+  );
+
+  // Multi-step mock execution verifying #1 1-run fan-out, #3 Fast/Deep model selection, Citation Guard & Condition Skip
+  const modelsCalled: Array<{ col: string; model: string }> = [];
+  let dmSearchCalls = 0;
+  let emailCalls = 0;
+  const mockDeps = {
+    fetchPage: async (url: string) => ({
+      ok: true,
+      url,
+      html: url.includes("monnit.com")
+        ? '<html><title>Monnit IoT Gateways</title><body><a href="/products">Products</a><p>Industrial LoRaWAN gateways and automated PCB production lines.</p></body></html>'
+        : "<html><title>Bakery</title><body><p>Artisanal sourdough bread and pastries.</p></body></html>",
+    }),
+    searchWeb: async (q: string) => {
+      if (q.includes("linkedin.com/in")) dmSearchCalls++;
+      return {
+        provider: "exa",
+        hits: q.includes("monnit")
+          ? [
+              {
+                url: "https://www.linkedin.com/in/jane-monnit-vp",
+                title: "Jane Doe - VP Engineering - Monnit",
+                description: "Leads hardware test engineering at Monnit.",
+              },
+            ]
+          : [],
+      };
+    },
+    generateJson: async ({
+      prompt,
+      model,
+    }: {
+      prompt: string;
+      model: string;
+    }) => {
+      if (prompt.includes("Determine:")) {
+        modelsCalled.push({ col: "icp_fit", model });
+        const fit = prompt.includes("Monnit") || prompt.includes("Delta");
+        return {
+          text: JSON.stringify({
+            value: fit,
+            fields: {
+              product_match: fit ? "Ethernet & ALTA Wireless Gateways" : "None",
+              buying_signal: fit ? "Launched new gateway hardware" : "",
+            },
+            confidence: "High",
+            sourceIndexes: [1, 999], // index 999 is non-existent and must be dropped
+            quote: fit ? "LoRaWAN gateways" : "sourdough bread",
+          }),
+          tokens: 150,
+          costUsd: 0.0002,
+          groundingUrls: [],
+        };
+      }
+      if (prompt.includes("decision-maker")) {
+        modelsCalled.push({ col: "decision_maker", model });
+        return {
+          text: JSON.stringify({
+            value: "Jane Doe — VP Engineering",
+            fields: {},
+            confidence: "High",
+            sourceIndexes: [2],
+            quote: "Leads hardware test engineering",
+            person: {
+              fullName: "Jane Doe",
+              title: "VP Engineering",
+              linkedinUrl: "https://www.linkedin.com/in/jane-monnit-vp",
+              email: "",
+              emailStatus: "",
+              provider: "",
+            },
+          }),
+          tokens: 110,
+          costUsd: 0.00015,
+        };
+      }
+      modelsCalled.push({ col: "outreach_angle", model });
+      return {
+        text: JSON.stringify({
+          value:
+            "Saw Monnit's gateway expansion — who owns production test fixtures?",
+          fields: {},
+          confidence: "High",
+          sourceIndexes: [1],
+          quote: "automated PCB production lines",
+        }),
+        tokens: 90,
+        costUsd: 0.001,
+      };
+    },
+    emailLookup: async ({
+      domain,
+      fullName,
+    }: {
+      domain: string;
+      fullName?: string;
+    }) => {
+      emailCalls++;
+      return {
+        email: fullName ? `jane@${domain}` : "",
+        status: "verified" as const,
+        provider: "hunter" as const,
+        note: "Verified via mock Hunter",
+      };
+    },
+  };
+
+  // Unconfigured email waterfall returns $0 unconfigured safely
+  assert.equal(
+    (await runEmailWaterfall({ domain: "monnit.com" })).status,
+    "unconfigured",
+  );
+
+  // Feature #2: queue test_3 only queues 3 rows out of 4
+  const test3Queue = queueResearchRun(presetTable.id, {
+    mode: "test_3",
+    kick: false,
+  });
+  assert.equal(test3Queue?.queuedRows, 3);
+
+  while (await runNextResearchRow(mockDeps)) {
+    // drain 3 queued rows with injected offline deps
+  }
+
+  const afterRun = getResearchTable(presetTable.id)!;
+  const monnitRow = afterRun.rows.find((r) => r.domain === "monnit.com")!;
+  const bakeryRow = afterRun.rows.find((r) => r.domain === "bakery.example")!;
+  const fourthRow = afterRun.rows.find(
+    (r) => r.domain === "fourthplant.example",
+  )!;
+
+  assert.equal(fourthRow.state, "idle"); // test_3 did not run row 4
+  assert.equal(monnitRow.cells.icp_fit.value, true);
+  assert.equal(monnitRow.cells.icp_fit__product_match.status, "done");
+  assert.equal(
+    monnitRow.cells.icp_fit__product_match.displayValue,
+    "Ethernet & ALTA Wireless Gateways",
+  );
+  assert.equal(monnitRow.cells.icp_fit__product_match.costUsd, 0); // 1-run fan-out costs $0 extra
+  assert.equal(monnitRow.cells.icp_fit.citations.length, 1); // index 999 was filtered out
+  assert.equal(monnitRow.cells.work_email.displayValue, "jane@monnit.com");
+  assert.match(monnitRow.cells.outreach_angle.displayValue, /test fixtures/);
+
+  // Feature #3: Fast vs Deep model tier separation verified
+  assert.equal(
+    modelsCalled.find((m) => m.col === "icp_fit")?.model,
+    "gemini-3.5-flash-lite",
+  );
+  assert.equal(
+    modelsCalled.find((m) => m.col === "outreach_angle")?.model,
+    "gemini-3.1-pro-preview",
+  );
+
+  // Condition gate skipped Bakery's downstream decision_maker, email & outreach_angle ($0 wasted)
+  assert.equal(bakeryRow.cells.icp_fit.value, false);
+  assert.equal(bakeryRow.cells.decision_maker.status, "skipped");
+  assert.equal(bakeryRow.cells.work_email.status, "skipped");
+  assert.equal(bakeryRow.cells.outreach_angle.status, "skipped");
+  assert.equal(emailCalls, 2); // only Monnit & Delta ran email lookup, not Bakery
+  assert.equal(dmSearchCalls, 2);
+
+  // Feature #2 Prompt Generator works cleanly (both offline fallback and mocked AI)
+  const offlineDraft = await generatePromptWithAi(
+    "Check if they make battery sensors",
+    seedCampaign("capuf"),
+  );
+  assert.equal(offlineDraft.outputType, "boolean");
+  assert.ok(offlineDraft.outputFields.length >= 1);
+
+  // Row CSV importer & Campaign Target promotion (dedupe + exclusion check)
+  assert.equal(
+    parseResearchRowsFromText("acme.com\nacme.com\nbeta.io").length,
+    2,
+  );
+  saveSetting("campaign:capuf", {
+    revision: 0,
+    value: { ...seedCampaign("capuf"), exclusions: "bakery.example" },
+  });
+  const promo = promoteRowsToCampaign(presetTable.id, {
+    clientId: "capuf",
+    rowIds: [monnitRow.id, bakeryRow.id, fourthRow.id],
+  });
+  assert.equal(promo.skippedDuplicates, 1); // monnit.com already seeded in capuf
+  assert.equal(promo.skippedExcluded, 1); // bakery.example excluded
+  assert.equal(promo.addedCount, 1); // fourthplant.example added
+  const capufAfterPromo = setting<{
+    value: { targets: Array<{ id: string; source: string; next: string }> };
+  }>("campaign:capuf");
+  const fourthTarget = capufAfterPromo?.value.targets.find((t) =>
+    t.source.includes("fourthplant.example"),
+  );
+  assert.ok(fourthTarget);
+  assert.ok(fourthTarget.id.startsWith("capuf-ai-"));
+  assert.match(fourthTarget.next, /Marvoz AI/);
+  assert.doesNotMatch(
+    fourthTarget.next,
+    new RegExp(["clay", "gent"].join(""), "i"),
+  );
+
+  // 3-Layer Data Vendor Hub (78+ Vendors, $0 Connectors, Multi-Vendor Waterfall, SSRF & Redaction)
+  assert.ok(VENDOR_CATALOG.length >= 75);
+  assert.equal(VENDOR_CATALOG.length, 78);
+  assert.equal(
+    new Set(VENDOR_CATALOG.map((v) => v.id)).size,
+    VENDOR_CATALOG.length,
+  );
+  assert.equal(FREE_PUBLIC_CONNECTORS.length, 3);
+
+  assert.equal(
+    extractByDotPath(
+      { data: { emails: [{ email: "hi@monnit.com" }] } },
+      "data.emails[0].email",
+    ),
+    "hi@monnit.com",
+  );
+  assert.equal(extractByDotPath({ safe: 1 }, "__proto__.polluted"), undefined);
+  assert.equal(
+    redactSecretText("error calling secret_key_999", ["secret_key_999"]),
+    "error calling [REDACTED]",
+  );
+  assert.equal(
+    redactSafeUrl(
+      "https://api.vendor.com/v1?api_key=abc12345&domain=monnit.com",
+      ["abc12345"],
+    ).includes("abc12345"),
+    false,
+  );
+
+  // Encrypted Vault storage for arbitrary vendor keys (zero plaintext leaks in SQLite)
+  storeVendorKey("prospeo", "prospeo_test_secret_123456");
+  storeVendorKey("zerobounce", "zb_test_secret_123456");
+  assert.equal(vendorKey("prospeo"), "prospeo_test_secret_123456");
+  assert.equal(vendorKeyStatus("prospeo"), "encrypted");
+  assert.equal(
+    JSON.stringify(db().prepare("SELECT * FROM settings").all()).includes(
+      "prospeo_test_secret_123456",
+    ),
+    false,
+  );
+
+  // Multi-vendor email finder waterfall + SMTP verifier gate
+  const wfRes = await runEmailWaterfall(
+    { domain: "monnit.com", fullName: "Alex Rivera" },
+    (async (url: string | URL) => {
+      const s = String(url);
+      if (s.includes("prospeo.io")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ response: { email: "alex@monnit.com" } }),
+        };
+      }
+      if (s.includes("zerobounce.net")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ status: "valid" }),
+        };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    }) as unknown as typeof import("undici").fetch,
+  );
+  assert.equal(wfRes.email, "alex@monnit.com");
+  assert.equal(wfRes.status, "verified");
+  assert.equal(wfRes.provider, "prospeo");
+  assert.match(wfRes.note, /ZeroBounce/);
+
+  // Layer 1 ($0 Connectors), Layer 3 (BYOK Catalog Fan-Out + Unconfigured Skip) & SSRF block
+  storeVendorKey("pdl_company", "pdl_test_secret_987654");
+  const vendorTable = createResearchTable({
+    name: "Vendor Hub Unit Table",
+    useClientPreset: false,
+    seedSource: "none",
+    rowsText: "Company,Website\nMonnit,https://monnit.com",
+  });
+  const dnsCol = FREE_PUBLIC_CONNECTORS[0];
+  const atsCol = FREE_PUBLIC_CONNECTORS[1];
+  const pdlDef = VENDOR_CATALOG.find((v) => v.id === "pdl_company")!;
+  updateResearchTable(vendorTable.id, {
+    columns: [
+      {
+        id: "col_dns",
+        key: "dns_check",
+        label: dnsCol.shortName,
+        kind: "free_connector",
+        connectorId: "free_dns_deliverability",
+        outputType: "text",
+        options: [],
+        modelTier: "fast",
+        searchDepth: "site_only",
+        prompt: "DNS check",
+        outputFields: dnsCol.defaultOutputFields,
+        condition: null,
+      },
+      {
+        id: "col_ats",
+        key: "ats_check",
+        label: atsCol.shortName,
+        kind: "free_connector",
+        connectorId: "free_ats_jobs",
+        outputType: "number",
+        options: [],
+        modelTier: "fast",
+        searchDepth: "site_only",
+        prompt: "ATS jobs check",
+        outputFields: atsCol.defaultOutputFields,
+        condition: null,
+      },
+      {
+        id: "col_pdl",
+        key: "pdl_company",
+        label: pdlDef.name,
+        kind: "vendor_api",
+        vendorId: "pdl_company",
+        outputType: "text",
+        options: [],
+        modelTier: "fast",
+        searchDepth: "site_only",
+        prompt: "PDL Company lookup",
+        outputFields: pdlDef.defaultOutputFields,
+        condition: null,
+      },
+      {
+        id: "col_ssrf",
+        key: "ssrf_guard",
+        label: "SSRF Test",
+        kind: "vendor_api",
+        outputType: "text",
+        options: [],
+        modelTier: "fast",
+        searchDepth: "site_only",
+        prompt: "SSRF probe",
+        httpConfig: {
+          method: "GET",
+          urlTemplate: "http://127.0.0.1/internal-secret",
+          headersJson: "",
+          bodyTemplate: "",
+          primaryPath: "secret",
+          secretVendorId: "",
+        },
+        outputFields: [],
+        condition: null,
+      },
+    ],
+  });
+  const updatedVendorTable = getResearchTable(vendorTable.id)!;
+  const vendorRowExec = await executeResearchRow({
+    row: updatedVendorTable.rows[0],
+    initialCells: {},
+    columns: updatedVendorTable.columns,
+    targetColumnIds: new Set(["col_dns", "col_ats", "col_pdl", "col_ssrf"]),
+    deps: {
+      fetchPage: async (u) => ({
+        ok: true,
+        url: u,
+        html: '<script src="https://assets.apollo.io/tracker.js"></script><a href="https://boards.greenhouse.io/monnit">Jobs</a>',
+      }),
+      dnsLookup: {
+        resolveMx: async () => [
+          { exchange: "aspmx.l.google.com", priority: 1 },
+        ],
+        resolveTxt: async (h) =>
+          h.startsWith("_dmarc")
+            ? [["v=DMARC1; p=reject"]]
+            : [["v=spf1 include:_spf.google.com -all"]],
+      },
+      apiFetch: async (url) => {
+        if (url.includes("boards-api.greenhouse.io")) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                jobs: [{ title: "Senior PCB Test Engineer" }],
+              }),
+          };
+        }
+        if (url.includes("peopledatalabs.com")) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () =>
+              JSON.stringify({
+                summary: "Wireless IoT sensors and gateways",
+                employee_count: 145,
+                industry: "Industrial Machinery",
+                location: { country: "United States" },
+              }),
+          };
+        }
+        return { ok: false, status: 404, text: async () => "{}" };
+      },
+    },
+  });
+  assert.equal(vendorRowExec.cells.col_dns.costUsd, 0);
+  assert.equal(
+    vendorRowExec.cells.col_dns__mail_provider.displayValue,
+    "Google Workspace",
+  );
+  assert.equal(vendorRowExec.cells.col_ats.value, 1);
+  assert.match(
+    vendorRowExec.cells.col_ats__matching_roles.displayValue,
+    /Senior PCB Test Engineer/,
+  );
+  assert.equal(
+    vendorRowExec.cells.col_pdl.displayValue,
+    "Wireless IoT sensors and gateways",
+  );
+  assert.equal(vendorRowExec.cells.col_pdl__employee_count.value, 145);
+  assert.equal(vendorRowExec.cells.col_ssrf.status, "error");
+  assert.match(vendorRowExec.cells.col_ssrf.error || "", /blocked/i);
+
+  // Removing PDL key skips cleanly at $0 without errors
+  storeVendorKey("pdl_company", null);
+  const skippedPdl = await runVendorOrHttpColumn({
+    vendorId: "pdl_company",
+    outputFields: [],
+    vars: { domain: "monnit.com", company: "Monnit" },
+  });
+  assert.equal(skippedPdl.status, "skipped");
+  assert.equal(skippedPdl.costUsd, 0);
+
   // Clean up test rows so subsequent testApp checks start from a clean slate
+  db().prepare("DELETE FROM research_rows").run();
+  db().prepare("DELETE FROM research_tables").run();
   db().prepare("DELETE FROM onboarding_links").run();
-  db().prepare("DELETE FROM settings WHERE name LIKE 'campaign:%'").run();
+  db()
+    .prepare(
+      "DELETE FROM settings WHERE name LIKE 'campaign:%' OR name LIKE 'vendor_key:%' OR name IN ('custom_data_vendors','data_vendor_waterfalls')",
+    )
+    .run();
   db().prepare("DELETE FROM manager_codes").run();
   db().prepare("DELETE FROM sessions WHERE admin=2").run();
 
   console.log(
     "Passed sales qualification, attribution, DNS, calculator, usage and research recovery tests.",
   );
+
+  await testGtm();
 }

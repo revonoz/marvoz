@@ -20,7 +20,9 @@ export const clientIdSchema = z
   .string()
   .trim()
   .regex(/^[a-z0-9][a-z0-9-]{1,47}$/)
-  .refine((s) => s !== "launch", { message: "Reserved client ID." });
+  .refine((s) => s !== "launch" && s !== "constructor" && s !== "prototype", {
+    message: "Reserved client ID.",
+  });
 export const founderLimit = 50000;
 export const firstReleaseLimit = 10000;
 export const feeStatuses = [
@@ -226,6 +228,12 @@ export type Portfolio = {
   mowito: Campaign;
   empoise: Campaign;
 } & Record<string, Launch | Campaign>;
+export type ScopedPortfolio = {
+  launch: Launch;
+  capuf?: Campaign;
+  mowito?: Campaign;
+  empoise?: Campaign;
+} & Record<string, Launch | Campaign | undefined>;
 export type Section = keyof Portfolio & string;
 const revision = z.number().int().nonnegative();
 export const updateSchema = z.strictObject({ revision, value: recordSchema });
@@ -234,14 +242,20 @@ export type CampaignData = {
   revisions: Record<string, number>;
   clients?: ClientMeta[];
 };
+export type ScopedCampaignData = {
+  portfolio: ScopedPortfolio;
+  revisions: Record<string, number>;
+  clients?: ClientMeta[];
+};
 
 export function campaignDisplayName(c: { id: string; name?: string }): string {
-  return (
-    c.name?.trim() || (clientNames as Record<string, string>)[c.id] || c.id
-  );
+  const knownName = Object.prototype.hasOwnProperty.call(clientNames, c.id)
+    ? (clientNames as Record<string, string>)[c.id]
+    : undefined;
+  return c.name?.trim() || knownName || c.id;
 }
 
-export function portfolioCampaigns(p: Portfolio): Campaign[] {
+export function portfolioCampaigns(p: ScopedPortfolio): Campaign[] {
   const result: Campaign[] = [];
   for (const [key, value] of Object.entries(p)) {
     if (key !== "launch" && value && "id" in value) result.push(value);
@@ -512,7 +526,7 @@ export function sourceDomain(source: string): string {
 }
 
 export function sharedClients(
-  portfolio: Portfolio,
+  portfolio: ScopedPortfolio,
   current: string,
   source: string,
 ): string[] {
@@ -591,7 +605,7 @@ export function campaignFinancials(c: Campaign) {
   };
 }
 
-export function portfolioSummary(p: Portfolio) {
+export function portfolioSummary(p: ScopedPortfolio) {
   let qualifiedTotal = 0;
   let introducedTotal = 0;
   let earnedCountTotal = 0;

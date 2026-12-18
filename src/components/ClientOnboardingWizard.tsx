@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
@@ -17,6 +17,16 @@ import {
 import { MarvozMark } from "@/components/MarvozLogo";
 import { BRAND } from "@/lib/brand";
 import {
+  PLAYBOOKS,
+  composePlaybooks,
+  detectPlaybookFromText,
+  isPlaybookId,
+  type PlaybookId,
+  type PlaybookQuestion,
+  type PlaybookQuestionStep,
+} from "@/lib/gtm/playbooks";
+import {
+  applyPlaybookDefaultsToIntake,
   brandVoiceOptions,
   crmOptions,
   engagementModels,
@@ -81,8 +91,34 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
   const [dormantImportText, setDormantImportText] = useState("");
   const [dormantImportNote, setDormantImportNote] = useState("");
 
+  const selectedPlaybookId: PlaybookId | "" = isPlaybookId(answers.playbookId)
+    ? answers.playbookId
+    : "";
+  const selectedSecondaryIds: PlaybookId[] = useMemo(
+    () =>
+      (answers.secondaryPlaybookIds ?? []).filter(
+        (id): id is PlaybookId => isPlaybookId(id) && id !== selectedPlaybookId,
+      ),
+    [answers.secondaryPlaybookIds, selectedPlaybookId],
+  );
+  const composedPlaybook = useMemo(
+    () =>
+      selectedPlaybookId
+        ? composePlaybooks(selectedPlaybookId, selectedSecondaryIds)
+        : null,
+    [selectedPlaybookId, selectedSecondaryIds],
+  );
+  const industryResponses = answers.industryResponses ?? {};
+
   const patchSection = <
-    K extends keyof Omit<IntakeAnswers, "prefillMeta" | "calibration">,
+    K extends keyof Omit<
+      IntakeAnswers,
+      | "prefillMeta"
+      | "calibration"
+      | "playbookId"
+      | "secondaryPlaybookIds"
+      | "industryResponses"
+    >,
   >(
     section: K,
     patch: Partial<IntakeAnswers[K]>,
@@ -94,6 +130,133 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
     setSaveState("Unsaved edits");
     setError("");
   };
+
+  function selectPrimaryPlaybook(nextId: PlaybookId | "") {
+    setAnswers((prev) => ({
+      ...prev,
+      playbookId: nextId,
+      secondaryPlaybookIds: (prev.secondaryPlaybookIds ?? []).filter(
+        (id) => id !== nextId,
+      ),
+    }));
+    setSaveState("Unsaved edits");
+    setError("");
+  }
+
+  function toggleSecondaryPlaybook(id: PlaybookId) {
+    if (!selectedPlaybookId || id === selectedPlaybookId) return;
+    setAnswers((prev) => {
+      const current = (prev.secondaryPlaybookIds ?? []).filter(
+        (x): x is PlaybookId => isPlaybookId(x) && x !== selectedPlaybookId,
+      );
+      const next = current.includes(id)
+        ? current.filter((x) => x !== id)
+        : current.length < 2
+          ? [...current, id]
+          : current;
+      return { ...prev, secondaryPlaybookIds: next };
+    });
+    setSaveState("Unsaved edits");
+    setError("");
+  }
+
+  function handleApplyPlaybookDefaults() {
+    if (!selectedPlaybookId) return;
+    setAnswers((prev) =>
+      applyPlaybookDefaultsToIntake(
+        prev,
+        selectedPlaybookId,
+        selectedSecondaryIds,
+        replaceEdited,
+      ),
+    );
+    setSaveState("Unsaved edits");
+    setPrefillMsg(
+      `Applied ${composedPlaybook?.label ?? selectedPlaybookId} defaults to ${replaceEdited ? "matching" : "empty"} fields.`,
+    );
+  }
+
+  function updateIndustryResponse(questionId: string, value: string) {
+    setAnswers((prev) => ({
+      ...prev,
+      industryResponses: {
+        ...(prev.industryResponses ?? {}),
+        [questionId]: value,
+      },
+    }));
+    setSaveState("Unsaved edits");
+    setError("");
+  }
+
+  function renderPlaybookQuestions(stepKey: PlaybookQuestionStep) {
+    if (!composedPlaybook) return null;
+    const stepQuestions: PlaybookQuestion[] =
+      composedPlaybook.onboardingQuestions.filter((q) => q.step === stepKey);
+    if (stepQuestions.length === 0) return null;
+    return (
+      <div className="space-y-3 rounded-2xl border border-[#6E9B87]/35 bg-[#F5F4F0]/65 p-4">
+        <div>
+          <div className="text-xs font-bold text-[#143D32]">
+            Tailored {composedPlaybook.label} Questions
+          </div>
+          <p className="mt-0.5 text-[11px] text-[#555E5B]">
+            These vertical-specific inputs sharpen your Business DNA,
+            prospecting queries, and qualification gates.
+          </p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {stepQuestions.map((q) => {
+            const val = industryResponses[q.id] ?? "";
+            return (
+              <label key={q.id} className={labelCls}>
+                {q.label}
+                {q.type === "select" && q.options ? (
+                  <select
+                    className={inputCls}
+                    value={val}
+                    onChange={(e) =>
+                      updateIndustryResponse(q.id, e.target.value)
+                    }
+                  >
+                    <option value="">{q.placeholder}</option>
+                    {q.options.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                ) : q.type === "textarea" ? (
+                  <textarea
+                    rows={2}
+                    className={inputCls}
+                    value={val}
+                    onChange={(e) =>
+                      updateIndustryResponse(q.id, e.target.value)
+                    }
+                    placeholder={q.placeholder}
+                  />
+                ) : (
+                  <input
+                    className={inputCls}
+                    value={val}
+                    onChange={(e) =>
+                      updateIndustryResponse(q.id, e.target.value)
+                    }
+                    placeholder={q.placeholder}
+                  />
+                )}
+                {q.helper && (
+                  <span className="mt-1 block text-[11px] font-normal text-[#555E5B]">
+                    {q.helper}
+                  </span>
+                )}
+              </label>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
 
   function updateCalibration(
     id: string,
@@ -290,6 +453,22 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
           crmUsed: pick(answers.handoff.crmUsed, p.handoff?.crmUsed),
         },
         prefillMeta: p.prefillMeta ?? answers.prefillMeta,
+        playbookId: (() => {
+          if (!replaceEdited && isPlaybookId(answers.playbookId)) {
+            return answers.playbookId;
+          }
+          const detected = detectPlaybookFromText(
+            [
+              p.company?.industry,
+              p.company?.primaryOffer,
+              p.company?.engagementModel,
+              p.icp?.targetIndustries,
+            ]
+              .filter(Boolean)
+              .join(" "),
+          );
+          return detected ?? answers.playbookId ?? "";
+        })(),
       };
       setAnswers(nextAnswers);
       setPrefillMsg(
@@ -444,6 +623,7 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                 </div>
                 <div className="mt-1 text-xs text-[#555E5B]">
                   {answers.company.website}
+                  {composedPlaybook ? ` · Playbook: ${composedPlaybook.label}` : ""}
                 </div>
               </div>
               <div className="rounded-2xl border border-[#DCD9CF] bg-[#F5F4F0]/60 p-4">
@@ -617,6 +797,105 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                       )}
                   </div>
 
+                  <div className="space-y-3 rounded-2xl border border-[#DCD9CF] bg-white p-4 sm:p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="text-sm font-bold text-[#181C1B]">
+                          Industry Playbook (Adapts Questions &amp; GTM Strategy)
+                        </div>
+                        <p className="mt-0.5 text-xs text-[#555E5B]">
+                          Choose your primary business vertical to tailor
+                          onboarding prompts, ICP defaults, channels, and
+                          compliance guardrails. Optional: blend up to 2
+                          secondary verticals.
+                        </p>
+                      </div>
+                      {selectedPlaybookId && (
+                        <button
+                          type="button"
+                          onClick={handleApplyPlaybookDefaults}
+                          className="gtm-btn text-xs"
+                        >
+                          Apply playbook defaults
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className={labelCls}>
+                        Primary industry playbook
+                        <select
+                          className={inputCls}
+                          value={selectedPlaybookId}
+                          onChange={(e) =>
+                            selectPrimaryPlaybook(
+                              isPlaybookId(e.target.value)
+                                ? e.target.value
+                                : "",
+                            )
+                          }
+                        >
+                          <option value="">
+                            General / Custom B2B (no preset)
+                          </option>
+                          {PLAYBOOKS.map((pb) => (
+                            <option key={pb.id} value={pb.id}>
+                              {pb.name} — {pb.tagline}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      {selectedPlaybookId && (
+                        <div className="flex flex-col justify-end">
+                          <details className="rounded-xl border border-[#DCD9CF] bg-[#F5F4F0]/60 px-3.5 py-2.5">
+                            <summary className="cursor-pointer text-xs font-semibold text-[#143D32]">
+                              Compose secondary vertical(s) (
+                              {selectedSecondaryIds.length}/2)
+                            </summary>
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {PLAYBOOKS.filter(
+                                (pb) => pb.id !== selectedPlaybookId,
+                              ).map((pb) => {
+                                const active = selectedSecondaryIds.includes(
+                                  pb.id,
+                                );
+                                return (
+                                  <button
+                                    key={pb.id}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() =>
+                                      toggleSecondaryPlaybook(pb.id)
+                                    }
+                                    className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
+                                      active
+                                        ? "border-[#143D32] bg-[#143D32] text-white"
+                                        : "border-[#DCD9CF] bg-white text-[#181C1B] hover:border-[#6E9B87]"
+                                    }`}
+                                  >
+                                    {pb.shortName}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </details>
+                        </div>
+                      )}
+                    </div>
+
+                    {composedPlaybook && (
+                      <div className="flex flex-wrap gap-1.5 text-[11px] text-[#143D32]">
+                        <span className="rounded-full bg-[#143D32]/10 px-2.5 py-0.5 font-semibold">
+                          Active: {composedPlaybook.label}
+                        </span>
+                        <span className="rounded-full border border-[#DCD9CF] bg-[#F5F4F0] px-2.5 py-0.5 text-[#555E5B]">
+                          Stages: {composedPlaybook.stages.join(" → ")}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className={labelCls}>
                       Company name *
@@ -710,7 +989,11 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                             primaryOffer: e.target.value,
                           })
                         }
-                        placeholder="Which specific capability, product line, or service should Marvoz lead with?"
+                        placeholder={
+                          composedPlaybook?.stepHints.company
+                            ?.primaryOfferPlaceholder ||
+                          "Which specific capability, product line, or service should Marvoz lead with?"
+                        }
                       />
                     </label>
                     <label className={labelCls}>
@@ -724,10 +1007,16 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                             problemSolved: e.target.value,
                           })
                         }
-                        placeholder="What urgent engineering, quality, or ROI bottleneck pushes buyers to act?"
+                        placeholder={
+                          composedPlaybook?.stepHints.company
+                            ?.problemSolvedPlaceholder ||
+                          "What urgent operational, quality, or ROI bottleneck pushes buyers to act?"
+                        }
                       />
                     </label>
                   </div>
+
+                  {renderPlaybookQuestions("company")}
 
                   <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
                     <label className={labelCls}>
@@ -813,7 +1102,11 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                             targetIndustries: e.target.value,
                           })
                         }
-                        placeholder="Industrial IoT, automotive Tier-1 suppliers, medical devices..."
+                        placeholder={
+                          composedPlaybook?.stepHints.icp
+                            ?.targetIndustriesPlaceholder ||
+                          "Industrial IoT, automotive Tier-1 suppliers, medical devices..."
+                        }
                       />
                     </label>
                     <label className={labelCls}>
@@ -866,13 +1159,16 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                       onChange={(e) =>
                         patchSection("icp", { decisionMakers: e.target.value })
                       }
-                      placeholder="Head of Test Engineering, Hardware Product Manager, Automation Lead"
+                      placeholder={
+                        composedPlaybook?.stepHints.icp
+                          ?.decisionMakersPlaceholder ||
+                        "Head of Operations, VP Engineering, Procurement Director"
+                      }
                     />
                   </label>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className={labelCls}>
-                      Technical qualifiers (stack, hardware, volume, robots,
-                      certs)
+                      Account qualifiers (stack, volume, capacity, certs)
                       <textarea
                         rows={3}
                         className={inputCls}
@@ -882,11 +1178,15 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                             technicalQualifiers: e.target.value,
                           })
                         }
-                        placeholder="Shipping custom PCBs / LoRaWAN gateways; multi-variant assembly lines..."
+                        placeholder={
+                          composedPlaybook?.stepHints.icp
+                            ?.qualifiersPlaceholder ||
+                          "Required tech stack, production volume, minimum order size, or accreditations..."
+                        }
                       />
                     </label>
                     <label className={labelCls}>
-                      Common procurement, IT, or onsite blockers
+                      Common procurement, compliance, or operational blockers
                       <textarea
                         rows={3}
                         className={inputCls}
@@ -896,10 +1196,16 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                             procurementBlockers: e.target.value,
                           })
                         }
-                        placeholder="ITAR restrictions, onsite commissioning needs, NDA requirements..."
+                        placeholder={
+                          composedPlaybook?.stepHints.icp
+                            ?.blockersPlaceholder ||
+                          "Vendor onboarding cycles, security reviews, regulatory or NDA requirements..."
+                        }
                       />
                     </label>
                   </div>
+
+                  {renderPlaybookQuestions("icp")}
 
                   {answers.calibration.length > 0 && (
                     <div className="space-y-3 rounded-2xl border border-[#DCD9CF] bg-[#F5F4F0]/60 p-4">
@@ -1030,7 +1336,11 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                           buyingTriggers: e.target.value,
                         })
                       }
-                      placeholder="New product/board launch, FCC/CE cert hiring, plant expansion, trade shows (embedded world), RFP notices..."
+                      placeholder={
+                        composedPlaybook?.stepHints.signals
+                          ?.buyingTriggersPlaceholder ||
+                        "Expansion announcements, key leadership hires, trade shows, funding, or RFP notices..."
+                      }
                     />
                   </label>
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -1089,10 +1399,16 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                             hardDisqualifiers: e.target.value,
                           })
                         }
-                        placeholder="Pure software startups, early pre-seed without hardware budget, defense..."
+                        placeholder={
+                          composedPlaybook?.stepHints.signals
+                            ?.disqualifiersPlaceholder ||
+                          "Accounts below minimum deal size, restricted verticals, or unserviceable regions..."
+                        }
                       />
                     </label>
                   </div>
+
+                  {renderPlaybookQuestions("signals")}
                 </>
               )}
 
@@ -1107,7 +1423,11 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                       onChange={(e) =>
                         patchSection("proof", { caseStudies: e.target.value })
                       }
-                      placeholder="Delivered automated calibration jig reducing board test time by 60% for US IoT maker..."
+                      placeholder={
+                        composedPlaybook?.stepHints.proof
+                          ?.caseStudiesPlaceholder ||
+                        "Share 2–3 measurable client outcomes, turnaround improvements, or verified ROI proof points..."
+                      }
                     />
                   </label>
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -1133,7 +1453,11 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                             certifications: e.target.value,
                           })
                         }
-                        placeholder="ISO 9001, IATF 16949, SOC 2, CE/FCC lab experience..."
+                        placeholder={
+                          composedPlaybook?.stepHints.proof
+                            ?.certificationsPlaceholder ||
+                          "ISO 9001, SOC 2, HIPAA, RERA, FSSAI, or relevant industry licenses..."
+                        }
                       />
                     </label>
                   </div>
@@ -1203,10 +1527,19 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                             messagingTaboos: e.target.value,
                           })
                         }
-                        placeholder="Never promise fixed delivery timelines before BOM review..."
+                        placeholder="Claims, pricing guarantees, or competitors never to mention..."
                       />
                     </label>
                   </div>
+
+                  {composedPlaybook?.stepHints.proof?.complianceNote && (
+                    <div className="rounded-xl border border-[#6E9B87]/35 bg-[#143D32]/5 px-4 py-2.5 text-xs text-[#143D32]">
+                      <strong>{composedPlaybook.label} compliance note:</strong>{" "}
+                      {composedPlaybook.stepHints.proof.complianceNote}
+                    </div>
+                  )}
+
+                  {renderPlaybookQuestions("proof")}
                 </>
               )}
 
@@ -1345,7 +1678,11 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                                 highIntentKeywords: e.target.value,
                               })
                             }
-                            placeholder="automated PCB test fixture vendor, robotic visual inspection OEM..."
+                            placeholder={
+                              composedPlaybook?.stepHints.ads
+                                ?.keywordsPlaceholder ||
+                              "High-intent buyer search terms and category comparison keywords..."
+                            }
                           />
                         </label>
                         <label className={labelCls}>
@@ -1499,6 +1836,15 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                       placeholder="List company names or domains (comma or line separated) that Marvoz must NOT contact, or write None."
                     />
                   </label>
+
+                  {composedPlaybook?.stepHints.outbound?.complianceNote && (
+                    <div className="rounded-xl border border-[#6E9B87]/35 bg-[#143D32]/5 px-4 py-2.5 text-xs text-[#143D32]">
+                      <strong>Outbound guardrail:</strong>{" "}
+                      {composedPlaybook.stepHints.outbound.complianceNote}
+                    </div>
+                  )}
+
+                  {renderPlaybookQuestions("outbound")}
 
                   <div className="space-y-2.5 rounded-2xl border border-[#DCD9CF] bg-[#F5F4F0]/60 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1805,6 +2151,8 @@ export function ClientOnboardingWizard({ token, initial }: Props) {
                       }
                     />
                   </label>
+
+                  {renderPlaybookQuestions("handoff")}
                 </>
               )}
 

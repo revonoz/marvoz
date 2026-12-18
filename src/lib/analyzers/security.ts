@@ -1,7 +1,11 @@
 import { publicFetch, publicAddress } from "../publicWeb";
 import dns from "dns/promises";
 import tls from "tls";
-import type { ResolvedTarget, SecurityHeaderCheck, SecurityResult } from "../types";
+import type {
+  ResolvedTarget,
+  SecurityHeaderCheck,
+  SecurityResult,
+} from "../types";
 
 const SECURITY_HEADERS: Array<{
   name: string;
@@ -66,11 +70,16 @@ async function checkTlsCert(hostname: string): Promise<SecurityResult["tls"]> {
           const issuerObj = cert?.issuer as Record<string, string> | undefined;
           const issuer = issuerObj?.O || issuerObj?.CN || "Unknown Issuer";
           const daysRemaining = validTo
-            ? Math.floor((new Date(validTo).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+            ? Math.floor(
+                (new Date(validTo).getTime() - Date.now()) /
+                  (1000 * 60 * 60 * 24),
+              )
             : null;
           socket.end();
           resolve({
-            valid: Boolean(authorized && (daysRemaining === null || daysRemaining > 0)),
+            valid: Boolean(
+              authorized && (daysRemaining === null || daysRemaining > 0),
+            ),
             issuer,
             validTo,
             daysRemaining,
@@ -124,18 +133,25 @@ async function checkHttpToHttpsRedirect(hostname: string): Promise<boolean> {
       signal: AbortSignal.timeout(4500),
     });
     const loc = res.headers.get("location") || "";
-    return res.status >= 300 && res.status < 400 && loc.toLowerCase().startsWith("https://");
+    return (
+      res.status >= 300 &&
+      res.status < 400 &&
+      loc.toLowerCase().startsWith("https://")
+    );
   } catch {
     return false;
   }
 }
 
-function identifyMxProvider(records: string[]): string {
+export function identifyMxProvider(records: string[]): string {
   const joined = records.join(" ").toLowerCase();
   if (!joined) return "None detected";
-  if (joined.includes("google") || joined.includes("aspmx.l.google")) return "Google Workspace";
-  if (joined.includes("outlook.com") || joined.includes("protection.outlook")) return "Microsoft 365";
-  if (joined.includes("pphosted.com") || joined.includes("proofpoint")) return "Proofpoint";
+  if (joined.includes("google") || joined.includes("aspmx.l.google"))
+    return "Google Workspace";
+  if (joined.includes("outlook.com") || joined.includes("protection.outlook"))
+    return "Microsoft 365";
+  if (joined.includes("pphosted.com") || joined.includes("proofpoint"))
+    return "Proofpoint";
   if (joined.includes("mimecast")) return "Mimecast";
   if (joined.includes("zoho")) return "Zoho Mail";
   if (joined.includes("protonmail")) return "Proton Mail";
@@ -145,8 +161,14 @@ function identifyMxProvider(records: string[]): string {
 
 const DNS_STACK_RULES: Array<{ label: string; regex: RegExp }> = [
   // Email & workspace
-  { label: "Google Workspace", regex: /google-site-verification|aspmx\.l\.google|_spf\.google\.com/i },
-  { label: "Microsoft 365", regex: /\bms=ms\d+|outlook\.com|protection\.outlook/i },
+  {
+    label: "Google Workspace",
+    regex: /google-site-verification|aspmx\.l\.google|_spf\.google\.com/i,
+  },
+  {
+    label: "Microsoft 365",
+    regex: /\bms=ms\d+|outlook\.com|protection\.outlook/i,
+  },
   { label: "Zoho Mail", regex: /zoho-verification|zoho\.(com|in|eu)/i },
   { label: "Proton Mail", regex: /protonmail-verification|protonmail/i },
   { label: "Mimecast", regex: /mimecast/i },
@@ -178,7 +200,10 @@ const DNS_STACK_RULES: Array<{ label: string; regex: RegExp }> = [
   { label: "LinkedIn Domain Verified", regex: /linkedin-domain-verification/i },
 ];
 
-export function fingerprintDnsStack(mxRecords: string[], txtRecords: string[]): string[] {
+export function fingerprintDnsStack(
+  mxRecords: string[],
+  txtRecords: string[],
+): string[] {
   const combined = [...mxRecords, ...txtRecords].join(" \n ");
   if (!combined.trim()) return [];
   const found: string[] = [];
@@ -214,7 +239,10 @@ const DKIM_SELECTORS = [
 
 // Count potential evaluated terms, stopping at an unconditional all. This
 // bounds expansion, not a verdict on any particular sender's SPF result.
-export async function estimateSpf(record: string, lookup = (host: string) => dns.resolveTxt(host)) {
+export async function estimateSpf(
+  record: string,
+  lookup = (host: string) => dns.resolveTxt(host),
+) {
   let count = 0,
     incomplete = false;
   const until = Date.now() + 3500;
@@ -226,11 +254,20 @@ export async function estimateSpf(record: string, lookup = (host: string) => dns
     ]) {
       const t = token.replace(/^[+?~-]/, "");
       if (t === "all") break;
-      if (!/^(include:|redirect=|a(?:[:/]|$)|mx(?:[:/]|$)|ptr(?:[:/]|$)|exists:)/.test(t)) continue;
+      if (
+        !/^(include:|redirect=|a(?:[:/]|$)|mx(?:[:/]|$)|ptr(?:[:/]|$)|exists:)/.test(
+          t,
+        )
+      )
+        continue;
       if (++count > 10) return;
       if (!/^(include:|redirect=)/.test(t)) continue;
       const host = t.split(/[:=]/)[1];
-      if (!/^[a-z0-9_.-]+\.[a-z]{2,}$/.test(host) || ancestors.includes(host) || Date.now() >= until) {
+      if (
+        !/^[a-z0-9_.-]+\.[a-z]{2,}$/.test(host) ||
+        ancestors.includes(host) ||
+        Date.now() >= until
+      ) {
         incomplete = true;
         continue;
       }
@@ -239,10 +276,15 @@ export async function estimateSpf(record: string, lookup = (host: string) => dns
         const records = await Promise.race([
           lookup(host),
           new Promise<string[][]>((_, reject) => {
-            timer = setTimeout(() => reject(Error()), Math.min(1100, until - Date.now()));
+            timer = setTimeout(
+              () => reject(Error()),
+              Math.min(1100, until - Date.now()),
+            );
           }),
         ]).finally(() => clearTimeout(timer));
-        const nested = records.map((r) => r.join("")).filter((l) => /^v=spf1\b/i.test(l));
+        const nested = records
+          .map((r) => r.join(""))
+          .filter((l) => /^v=spf1\b/i.test(l));
         if (nested.length !== 1) incomplete = true;
         else await walk(nested[0], [...ancestors, host]);
         if (count > 10) return;
@@ -256,7 +298,9 @@ export async function estimateSpf(record: string, lookup = (host: string) => dns
 }
 export function parseSpfPosture(spfRecord: string): {
   lookupCount: number;
-  strictness: NonNullable<SecurityResult["emailDeliverability"]["spfStrictness"]>;
+  strictness: NonNullable<
+    SecurityResult["emailDeliverability"]["spfStrictness"]
+  >;
 } {
   const trimmed = spfRecord.trim();
   if (!trimmed || !/^v=spf1\b/i.test(trimmed)) {
@@ -264,12 +308,16 @@ export function parseSpfPosture(spfRecord: string): {
   }
   const tokens = trimmed.split(/\s+/).slice(1);
   let lookupCount = 0;
-  let strictness: NonNullable<SecurityResult["emailDeliverability"]["spfStrictness"]> = "neutral";
+  let strictness: NonNullable<
+    SecurityResult["emailDeliverability"]["spfStrictness"]
+  > = "neutral";
   for (const raw of tokens) {
     const token = raw.toLowerCase();
     // RFC 7208 mechanisms/modifiers that trigger DNS lookups (limit is 10)
     if (
-      /^[+?~-]?(?:include:|a(?::|\/|$)|mx(?::|\/|$)|ptr(?::|$)|exists:)/.test(token) ||
+      /^[+?~-]?(?:include:|a(?::|\/|$)|mx(?::|\/|$)|ptr(?::|$)|exists:)/.test(
+        token,
+      ) ||
       /^redirect=/.test(token)
     ) {
       lookupCount += 1;
@@ -294,12 +342,18 @@ export function parseDmarcDetails(dmarcRecord: string): {
   if (!dmarcRecord || !/^v=dmarc1\b/i.test(dmarcRecord.trim())) {
     return { policy: "missing", hasReporting: false, pct: null };
   }
-  const policyMatch = dmarcRecord.match(/(?:^|;\s*)p\s*=\s*(none|quarantine|reject)\b/i);
-  const spMatch = dmarcRecord.match(/(?:^|;\s*)sp\s*=\s*(none|quarantine|reject)\b/i);
+  const policyMatch = dmarcRecord.match(
+    /(?:^|;\s*)p\s*=\s*(none|quarantine|reject)\b/i,
+  );
+  const spMatch = dmarcRecord.match(
+    /(?:^|;\s*)sp\s*=\s*(none|quarantine|reject)\b/i,
+  );
   const pctMatch = dmarcRecord.match(/(?:^|;\s*)pct\s*=\s*(\d{1,3})\b/i);
   const hasReporting = /(?:^|;\s*)rua\s*=\s*mailto:/i.test(dmarcRecord);
   return {
-    policy: policyMatch ? (policyMatch[1].toLowerCase() as "none" | "quarantine" | "reject") : "none",
+    policy: policyMatch
+      ? (policyMatch[1].toLowerCase() as "none" | "quarantine" | "reject")
+      : "none",
     hasReporting,
     pct: pctMatch ? Math.min(100, Math.max(0, Number(pctMatch[1]))) : null,
     subdomainPolicy: spMatch ? spMatch[1].toLowerCase() : undefined,
@@ -318,7 +372,16 @@ export async function analyzeSecurity(
     if (!["ENODATA", "ENOTFOUND"].includes(err.code || "")) failed.add(key);
     return [] as never[];
   };
-  const [tlsResult, redirectsToHttps, mxRes, txtRes, dmarcRes, mtaStsRes, bimiRes, dkimRes] = await Promise.all([
+  const [
+    tlsResult,
+    redirectsToHttps,
+    mxRes,
+    txtRes,
+    dmarcRes,
+    mtaStsRes,
+    bimiRes,
+    dkimRes,
+  ] = await Promise.all([
     checkTlsCert(target.domain),
     checkHttpToHttpsRedirect(target.domain),
     dns.resolveMx(target.rootDomain).catch(unavailable("MX")),
@@ -329,13 +392,19 @@ export async function analyzeSecurity(
     Promise.all(
       DKIM_SELECTORS.map(async (sel) => {
         try {
-          const recs = await dns.resolveTxt(`${sel}._domainkey.${target.rootDomain}`);
+          const recs = await dns.resolveTxt(
+            `${sel}._domainkey.${target.rootDomain}`,
+          );
           const joined = recs.map((r) => r.join("")).join(" ");
-          return joined.toLowerCase().includes("v=dkim1") || joined.length > 20 ? sel : null;
+          return joined.toLowerCase().includes("v=dkim1") || joined.length > 20
+            ? sel
+            : null;
         } catch (error) {
           unavailable("DKIM")(error as NodeJS.ErrnoException);
           try {
-            const cname = await dns.resolveCname(`${sel}._domainkey.${target.rootDomain}`);
+            const cname = await dns.resolveCname(
+              `${sel}._domainkey.${target.rootDomain}`,
+            );
             return cname.length > 0 ? sel : null;
           } catch {
             return null;
@@ -381,19 +450,25 @@ export async function analyzeSecurity(
   const spfRecord = flatTxt.find((t) => /^v=spf1\b/i.test(t)) || "";
   const spfParsed = parseSpfPosture(spfRecord);
   const estimate = await estimateSpf(spfRecord);
-  if (flatTxt.filter((t) => /^v=spf1\b/i.test(t)).length > 1) spfParsed.strictness = "invalid";
+  if (flatTxt.filter((t) => /^v=spf1\b/i.test(t)).length > 1)
+    spfParsed.strictness = "invalid";
 
   const flatDmarc = dmarcRes.map((chunks) => chunks.join(""));
   const dmarcRecord = flatDmarc.find((t) => /^v=dmarc1\b/i.test(t)) || "";
   const dmarcParsed = parseDmarcDetails(dmarcRecord);
   if (
     flatDmarc.filter((t) => /^v=dmarc1\b/i.test(t)).length > 1 ||
-    (dmarcRecord && !/;\s*p\s*=\s*(reject|none|quarantine)\b/i.test(dmarcRecord))
+    (dmarcRecord &&
+      !/;\s*p\s*=\s*(reject|none|quarantine)\b/i.test(dmarcRecord))
   )
     failed.add("DMARC");
 
-  const hasMtaSts = mtaStsRes.map((c) => c.join("")).some((t) => /^v=stsv1\b/i.test(t.trim()));
-  const hasBimi = bimiRes.map((c) => c.join("")).some((t) => /^v=bimi1\b/i.test(t.trim()));
+  const hasMtaSts = mtaStsRes
+    .map((c) => c.join(""))
+    .some((t) => /^v=stsv1\b/i.test(t.trim()));
+  const hasBimi = bimiRes
+    .map((c) => c.join(""))
+    .some((t) => /^v=bimi1\b/i.test(t.trim()));
 
   const dkimSelectorsFound = dkimRes.filter(Boolean) as string[];
   const dnsTechStack = fingerprintDnsStack(mxRecords, flatTxt);
@@ -406,7 +481,9 @@ export async function analyzeSecurity(
     emailDeliverability: {
       mxRecords,
       mxProvider,
-      dnsUnknown: [...failed].filter((k) => k !== "DKIM" || !dkimSelectorsFound.length),
+      dnsUnknown: [...failed].filter(
+        (k) => k !== "DKIM" || !dkimSelectorsFound.length,
+      ),
       spfEstimate: estimate.count,
       spfIncomplete: estimate.incomplete,
       hasSpf: Boolean(spfRecord),

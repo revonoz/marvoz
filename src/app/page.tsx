@@ -280,6 +280,13 @@ export default function HomePage() {
               </span>
             )}
             <Link
+              href="/portal"
+              className="apple-press inline-flex items-center gap-1.5 rounded-full border border-[#143D32]/25 bg-[#143D32]/5 px-3.5 py-1.5 text-xs font-semibold text-[#143D32] hover:border-[#143D32]/45 hover:bg-[#143D32]/10"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-[#143D32]" />
+              Client Portal
+            </Link>
+            <Link
               href="/manager"
               className="apple-press inline-flex items-center gap-1.5 rounded-full border border-[#181C1B]/10 bg-white/90 px-3.5 py-1.5 text-xs font-medium text-[#181C1B] hover:border-[#6E9B87] hover:bg-white"
             >
@@ -312,18 +319,32 @@ export default function HomePage() {
         <div className="mx-auto max-w-3xl text-center">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#181C1B]/10 bg-white/80 px-3.5 py-1 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#555E5B] shadow-xs">
             <Lock className="h-3 w-3 text-[#143D32]" />
-            Private Client GTM Portal
+            Private B2B Audit Tool
           </div>
           <h1 className="text-[clamp(2.25rem,4.5vw,3.35rem)] font-bold tracking-[-0.028em] leading-[1.08] text-[#181C1B]">
             Evidence-backed B2B GTM intelligence on any company
           </h1>
           <MarvozDivider className="mx-auto my-5 max-w-[180px]" />
           <p className="mt-2 text-base leading-relaxed text-[#555E5B] sm:text-lg">
-            Enter any B2B company name or website. We identify what they
-            actually sell, map their Ideal Customer Profile, and score
-            positioning, security, MarTech, social footprint, and digital
-            maturity.
+            Private diagnostic audit workspace for B2B positioning, ICP fit,
+            security, MarTech, social footprint, and digital maturity.
           </p>
+          <div className="mt-5 inline-flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-[#DCD9CF] bg-white/85 px-4 py-2.5 text-xs text-[#555E5B]">
+            <span>
+              <strong className="text-[#143D32]">
+                Managed GTM &amp; Assisted GTM clients:
+              </strong>{" "}
+              service engagements are invite-only (no self-service). Use your
+              staff-issued portal code at
+            </span>
+            <Link
+              href="/portal"
+              className="inline-flex items-center gap-1 font-semibold text-[#143D32] underline underline-offset-2 hover:text-[#0F2E26]"
+            >
+              Client Service Portal
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
         </div>
 
         {/* Auth Gate OR Search Bar */}
@@ -339,11 +360,18 @@ export default function HomePage() {
               </div>
               <div>
                 <h2 className="text-base font-semibold text-[#181C1B]">
-                  Invite Code Required
+                  Audit Invite Code Required
                 </h2>
                 <p className="text-xs text-[#555E5B]">
-                  Enter your private invite code (e.g. INV-XXXX) to open your
-                  private workspace.
+                  Enter your staff-issued audit invite (e.g. INV-XXXX) to run
+                  private B2B diagnostic scans. Service engagement clients use{" "}
+                  <Link
+                    href="/portal"
+                    className="font-semibold text-[#143D32] underline underline-offset-2"
+                  >
+                    /portal
+                  </Link>{" "}
+                  with a PRT code.
                 </p>
               </div>
             </div>

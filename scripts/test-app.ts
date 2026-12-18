@@ -13,6 +13,8 @@ import {
   createClientSessionToken,
   parseClientSessionToken,
 } from "../src/lib/auth";
+import { testGtmApp } from "./test-gtm-app";
+import { testGrowthRooms } from "./test-growth-rooms";
 
 export async function testApp() {
   const report = (await getReport("fixture"))!;
@@ -790,6 +792,7 @@ export async function testApp() {
     for (const adminRoute of [
       "/admin/campaigns",
       "/admin/onboarding",
+      "/admin/research",
       "/admin/prospects",
       "/admin/enquiries",
       "/admin/reports",
@@ -797,12 +800,17 @@ export async function testApp() {
       "/admin/managers",
       "/admin/business",
       "/admin/limits",
+      "/admin/vendors",
       "/admin/ai",
     ]) {
       const routeRes = await request(adminRoute, admin);
       assert.equal(routeRes.status, 200, adminRoute);
       const routeHtml = await routeRes.text();
       assert.doesNotMatch(routeHtml, /NEXT_HTTP_ERROR_FALLBACK/);
+      assert.doesNotMatch(
+        routeHtml,
+        new RegExp(["clay", "gent"].join(""), "i"),
+      );
     }
 
     // Separate Manager Dashboard, Admin-generated Manager codes & RBAC isolation
@@ -963,6 +971,8 @@ export async function testApp() {
     for (const managerRoute of [
       "/manager/campaigns",
       "/manager/onboarding",
+      "/manager/research",
+      "/manager/vendors",
       "/manager/prospects",
       "/manager/enquiries",
       "/manager/reports",
@@ -972,6 +982,10 @@ export async function testApp() {
       assert.equal(routeRes.status, 200, managerRoute);
       const routeHtml = await routeRes.text();
       assert.doesNotMatch(routeHtml, /NEXT_HTTP_ERROR_FALLBACK/);
+      assert.doesNotMatch(
+        routeHtml,
+        new RegExp(["clay", "gent"].join(""), "i"),
+      );
     }
     for (const blockedManagerRoute of [
       "/manager/ai",
@@ -985,6 +999,255 @@ export async function testApp() {
         blockedManagerRoute,
       );
     }
+
+    // Marvoz AI Research Tables: Admin runs/edits vs Manager read + promote (403 on mutations/runs/email keys)
+    assert.equal((await request("/api/admin/research", client)).status, 401);
+    const promptGenRes = await request("/api/admin/research", admin, {
+      action: "generate_prompt",
+      goal: "Check if they manufacture industrial gateways",
+      clientId: "capuf",
+    });
+    assert.equal(promptGenRes.status, 200);
+    const promptDraft = (await promptGenRes.json()).draft;
+    assert.equal(promptDraft.outputType, "boolean");
+
+    const createTableRes = await request("/api/admin/research", admin, {
+      name: "CAPUF Marvoz AI Batch",
+      clientId: "capuf",
+      useClientPreset: true,
+      seedSource: "none",
+      rowsText: [
+        "Company,Website",
+        "Gamma Telemetry,https://gamma-telemetry.example",
+        "private-capuf-campaign-marker Labs,https://blocked-capuf-partner.example",
+        "Delta Robotics,https://delta-robotics.example",
+        "Epsilon Devices,https://epsilon-devices.example",
+      ].join("\n"),
+    });
+    assert.equal(createTableRes.status, 201);
+    const researchTable = (await createTableRes.json()).table as {
+      id: string;
+      rowCount: number;
+      columns: Array<{ id: string }>;
+      rows: Array<{ id: string; domain: string }>;
+    };
+    assert.equal(researchTable.rowCount, 4);
+    assert.equal(researchTable.columns.length, 6);
+
+    const mgrListTablesRes = await request("/api/admin/research", mgrCookie);
+    assert.equal(mgrListTablesRes.status, 200);
+    assert.equal(
+      (await request(`/api/admin/research/${researchTable.id}`, mgrCookie))
+        .status,
+      200,
+    );
+
+    // Manager is strictly blocked (403) from creating, editing, running, stopping, deleting tables, or setting Hunter/Apollo keys
+    assert.equal(
+      (
+        await request("/api/admin/research", mgrCookie, {
+          name: "Manager Blocked",
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await request("/api/admin/research", mgrCookie, {
+          action: "generate_prompt",
+          goal: "Blocked prompt",
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await request(
+          `/api/admin/research/${researchTable.id}`,
+          mgrCookie,
+          { name: "Renamed" },
+          "PATCH",
+        )
+      ).status,
+      403,
+    );
+    const mgrBlockedRunRes = await request(
+      `/api/admin/research/${researchTable.id}`,
+      mgrCookie,
+      {
+        action: "run",
+        mode: "test_3",
+      },
+    );
+    assert.equal(mgrBlockedRunRes.status, 403);
+    const mgrBlockedRunJson = (await mgrBlockedRunRes.json()) as {
+      error?: string;
+    };
+    assert.match(mgrBlockedRunJson.error || "", /Marvoz AI/);
+    assert.doesNotMatch(
+      mgrBlockedRunJson.error || "",
+      new RegExp(["clay", "gent"].join(""), "i"),
+    );
+    assert.equal(
+      (
+        await request(`/api/admin/research/${researchTable.id}`, mgrCookie, {
+          action: "stop",
+        })
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await request(
+          `/api/admin/research/${researchTable.id}`,
+          mgrCookie,
+          undefined,
+          "DELETE",
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await request("/api/admin/ai-config?provider=hunter", mgrCookie, {
+          action: "test",
+          apiKey: "dummy_hunter_key_1234567890",
+        })
+      ).status,
+      403,
+    );
+
+    // Admin queues Test-3 sandbox (queues 3 out of 4 rows), then stops cleanly to avoid background network traffic
+    const adminRunRes = await request(
+      `/api/admin/research/${researchTable.id}`,
+      admin,
+      { action: "run", mode: "test_3" },
+    );
+    assert.equal(adminRunRes.status, 200);
+    assert.equal((await adminRunRes.json()).queuedRows, 3);
+    assert.equal(
+      (
+        await request(`/api/admin/research/${researchTable.id}`, admin, {
+          action: "stop",
+        })
+      ).status,
+      200,
+    );
+
+    // Manager CAN promote qualified rows to Client Campaign targets (with exclusions enforced)
+    const gammaRow = researchTable.rows.find((r) =>
+      r.domain.includes("gamma"),
+    )!;
+    const blockedRow = researchTable.rows.find((r) =>
+      r.domain.includes("blocked-capuf-partner"),
+    )!;
+    const mgrPromoteRes = await request(
+      `/api/admin/research/${researchTable.id}`,
+      mgrCookie,
+      {
+        action: "promote_to_campaign",
+        clientId: "capuf",
+        rowIds: [gammaRow.id, blockedRow.id],
+      },
+    );
+    assert.equal(mgrPromoteRes.status, 200);
+    const mgrPromoteBody = await mgrPromoteRes.json();
+    assert.equal(mgrPromoteBody.addedCount, 1);
+    assert.equal(mgrPromoteBody.skippedExcluded, 1);
+
+    assert.equal(
+      (
+        await request(
+          `/api/admin/research/${researchTable.id}`,
+          admin,
+          undefined,
+          "DELETE",
+        )
+      ).status,
+      200,
+    );
+
+    // 3-Layer Data Vendors & Waterfalls (/api/admin/vendors) Staff Access (Admin + Manager), Secret Redaction & SSRF Guards
+    assert.equal((await request("/api/admin/vendors", client)).status, 401);
+    const mgrVendorsSnapRes = await request("/api/admin/vendors", mgrCookie);
+    assert.equal(mgrVendorsSnapRes.status, 200);
+    const mgrVendorsSnap = (await mgrVendorsSnapRes.json()) as {
+      catalog: Array<{ id: string }>;
+      freeConnectors: Array<{ id: string }>;
+    };
+    assert.ok(mgrVendorsSnap.catalog.length >= 75);
+    assert.equal(mgrVendorsSnap.freeConnectors.length, 3);
+
+    const mgrSaveFindyRes = await request("/api/admin/vendors", mgrCookie, {
+      action: "save_key",
+      vendorId: "findymail",
+      apiKey: "mgr_findymail_secret_123456",
+    });
+    assert.equal(mgrSaveFindyRes.status, 200);
+    const mgrSaveFindyText = await mgrSaveFindyRes.text();
+    assert.equal(
+      mgrSaveFindyText.includes("mgr_findymail_secret_123456"),
+      false,
+    );
+    assert.equal(
+      (JSON.parse(mgrSaveFindyText) as { status: string }).status,
+      "encrypted",
+    );
+    const mgrRemoveFindyRes = await request("/api/admin/vendors", mgrCookie, {
+      action: "remove_key",
+      vendorId: "findymail",
+    });
+    assert.equal(mgrRemoveFindyRes.status, 200);
+    assert.equal((await mgrRemoveFindyRes.json()).status, "disabled");
+
+    const vendorsSnapRes = await request("/api/admin/vendors", admin);
+    assert.equal(vendorsSnapRes.status, 200);
+    const vendorsSnap = (await vendorsSnapRes.json()) as {
+      catalog: Array<{ id: string }>;
+      freeConnectors: Array<{ id: string }>;
+    };
+    assert.ok(vendorsSnap.catalog.length >= 75);
+    assert.equal(vendorsSnap.freeConnectors.length, 3);
+
+    const saveProspeoRes = await request("/api/admin/vendors", admin, {
+      action: "save_key",
+      vendorId: "prospeo",
+      apiKey: "secret_prospeo_test_key_999",
+    });
+    assert.equal(saveProspeoRes.status, 200);
+    const saveProspeoText = await saveProspeoRes.text();
+    assert.equal(
+      saveProspeoText.includes("secret_prospeo_test_key_999"),
+      false,
+    );
+    const savedProspeoJson = JSON.parse(saveProspeoText) as { status: string };
+    assert.equal(savedProspeoJson.status, "encrypted");
+
+    const ssrfCustomRes = await request("/api/admin/vendors", admin, {
+      action: "save_custom_vendor",
+      vendor: {
+        id: "custom_ssrf_probe",
+        name: "SSRF Probe",
+        category: "company_firmographics",
+        description: "",
+        method: "GET",
+        urlTemplate: "http://127.0.0.1/metadata",
+        auth: { placement: "none" },
+        bodyTemplate: "",
+        primaryPath: "id",
+        primaryOutputType: "text",
+        estimatedUsdPerCall: 0,
+        defaultOutputFields: [],
+      },
+    });
+    assert.equal(ssrfCustomRes.status, 400);
+
+    const removeProspeoRes = await request("/api/admin/vendors", admin, {
+      action: "remove_key",
+      vendorId: "prospeo",
+    });
+    assert.equal(removeProspeoRes.status, 200);
+    assert.equal((await removeProspeoRes.json()).status, "disabled");
 
     // Admin revoking the Manager code kills the live session immediately
     assert.equal(
@@ -1060,6 +1323,8 @@ export async function testApp() {
       (await (await request("/api/analyze?id=" + id, other)).json()).job,
       null,
     );
+    await testGtmApp({ request, admin, client, other });
+    await testGrowthRooms({ request, admin, client, other });
     await request("/api/auth", client, undefined, "DELETE");
     assert.equal((await request(path, client)).status, 401);
     assert.equal((await request(path, await login(inv.code))).status, 200);

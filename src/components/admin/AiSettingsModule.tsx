@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Cpu,
   ExternalLink,
@@ -28,6 +29,10 @@ export function AiSettingsModule() {
     firecrawl: "",
     exa: "",
   });
+  const [emailKeys, setEmailKeys] = useState({
+    hunter: "",
+    apollo: "",
+  });
   const [draftKey, setDraftKey] = useState("");
   const [availableModels, setAvailableModels] = useState<GeminiModelOption[]>(
     [],
@@ -52,6 +57,7 @@ export function AiSettingsModule() {
         apiKeyConfigured?: boolean;
         keyStatus?: string;
         searchKeys?: typeof searchKeys;
+        emailKeys?: typeof emailKeys;
         availableModels?: GeminiModelOption[];
         error?: string;
       };
@@ -63,6 +69,7 @@ export function AiSettingsModule() {
       setApiKeyConfigured(!!aiData.apiKeyConfigured);
       setKeyStatus(aiData.keyStatus || "");
       if (aiData.searchKeys) setSearchKeys(aiData.searchKeys);
+      if (aiData.emailKeys) setEmailKeys(aiData.emailKeys);
       setAvailableModels(aiData.availableModels || []);
       setDraftModel(aiData.config.activeModel);
       setDraftFallback(aiData.config.fallbackModel);
@@ -554,6 +561,32 @@ export function AiSettingsModule() {
                 status={searchKeys[provider]}
                 onStatus={(status) =>
                   setSearchKeys((prev) => ({ ...prev, [provider]: status }))
+                }
+              />
+            ))}
+          </section>
+
+          <section className="sheet space-y-2">
+            <h3>Work Email Waterfall Providers (Optional)</h3>
+            <p>
+              Marvoz AI research tables can optionally resolve verified work
+              emails using Hunter.io, Apollo.io, and 75+ other BYOK vendors in
+              your{" "}
+              <Link
+                href="/admin/vendors"
+                className="font-semibold text-[#143D32] underline"
+              >
+                Data Vendors Hub
+              </Link>
+              . Leaving these blank skips email lookups at $0 cost.
+            </p>
+            {(["hunter", "apollo"] as const).map((provider) => (
+              <SearchKeyField
+                key={provider}
+                provider={provider}
+                status={emailKeys[provider]}
+                onStatus={(status) =>
+                  setEmailKeys((prev) => ({ ...prev, [provider]: status }))
                 }
               />
             ))}

@@ -1,11 +1,17 @@
 import { z } from "zod";
-import { isStaffAuthenticated } from "@/lib/auth";
+import {
+  canAccess,
+  canStaffAccess,
+  filterPortfolioForStaff,
+  getStaffIdentity,
+} from "@/lib/gtm/access";
+import { isGrowthLab } from "@/lib/gtm/lab";
 import { clientIdSchema } from "@/lib/sales/campaign";
 import {
   createOnboardingLink,
   listOnboardingLinks,
   loadCampaignPortfolio,
-  setOnboardingLinkRevoked,
+  setOnboardingLinkRevokedForStaff,
 } from "@/lib/sales/onboardingStore";
 
 const json = (data: unknown, status = 200) =>
@@ -47,17 +53,23 @@ const patchSchema = z.strictObject({
 });
 
 export async function GET(req: Request) {
-  if (!(await isStaffAuthenticated(req)))
-    return json({ error: "Admin access required." }, 401);
+  const staff = await getStaffIdentity(req);
+  if (!staff) return json({ error: "Admin access required." }, 401);
+  const allLinks = listOnboardingLinks();
+  const links =
+    staff.role === "manager"
+      ? allLinks.filter((l) => canAccess(l.clientId, staff.managerId))
+      : allLinks;
+  const scoped = filterPortfolioForStaff(loadCampaignPortfolio(), staff);
   return json({
-    links: listOnboardingLinks(),
-    clients: loadCampaignPortfolio().clients ?? [],
+    links,
+    clients: (scoped.clients ?? []).filter((c) => !isGrowthLab(c.id)),
   });
 }
 
 export async function POST(req: Request) {
-  if (!(await isStaffAuthenticated(req)))
-    return json({ error: "Admin access required." }, 401);
+  const staff = await getStaffIdentity(req);
+  if (!staff) return json({ error: "Admin access required." }, 401);
   if (
     req.headers.get("content-type")?.split(";")[0].trim() !== "application/json"
   )
@@ -76,8 +88,27 @@ export async function POST(req: Request) {
       400,
     );
   }
+  if (parsed.data.clientId && isGrowthLab(parsed.data.clientId)) {
+    return json(
+      {
+        error:
+          "Client onboarding is disabled for Marvoz Growth Lab (private internal agency workspace).",
+      },
+      403,
+    );
+  }
+  if (parsed.data.clientId && !canStaffAccess(staff, parsed.data.clientId)) {
+    return json(
+      { error: "You do not have access to this client campaign." },
+      403,
+    );
+  }
+
   try {
-    const link = createOnboardingLink(parsed.data);
+    const link = createOnboardingLink({
+      ...parsed.data,
+      ownerManagerId: staff.role === "manager" ? staff.managerId : undefined,
+    });
     return json({ link }, 201);
   } catch (e) {
     return json(
@@ -91,8 +122,8 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  if (!(await isStaffAuthenticated(req)))
-    return json({ error: "Admin access required." }, 401);
+  const staff = await getStaffIdentity(req);
+  if (!staff) return json({ error: "Admin access required." }, 401);
   if (
     req.headers.get("content-type")?.split(";")[0].trim() !== "application/json"
   )
@@ -105,7 +136,19 @@ export async function PATCH(req: Request) {
       400,
     );
   }
-  const link = setOnboardingLinkRevoked(parsed.data.id, parsed.data.revoked);
-  if (!link) return json({ error: "Onboarding link not found." }, 404);
-  return json({ link });
+  const result = setOnboardingLinkRevokedForStaff(
+    parsed.data.id,
+    parsed.data.revoked,
+    staff.role === "manager"
+      ? (clientId) => canAccess(clientId, staff.managerId)
+      : undefined,
+  );
+  if (result.status === "not_found")
+    return json({ error: "Onboarding link not found." }, 404);
+  if (result.status === "forbidden")
+    return json(
+      { error: "You do not have access to this client's onboarding link." },
+      403,
+    );
+  return json({ link: result.link });
 }

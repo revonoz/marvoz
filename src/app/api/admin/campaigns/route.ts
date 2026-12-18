@@ -1,13 +1,33 @@
 import { z } from "zod";
-import { getStaffRole } from "@/lib/auth";
 import { setting, saveSetting, transaction } from "@/lib/db";
-import { clientIdSchema, updateSchema } from "@/lib/sales/campaign";
 import {
+  canAccess,
+  canStaffAccess,
+  filterPortfolioForStaff,
+  getStaffIdentity,
+} from "@/lib/gtm/access";
+import { isGrowthLab } from "@/lib/gtm/lab";
+import { sanitizeCampaignForRole } from "@/lib/gtm/store";
+import {
+  campaignSchema,
+  clientIds,
+  clientIdSchema,
+  updateSchema,
+  type Campaign,
+  type ClientId,
+} from "@/lib/sales/campaign";
+import {
+  campaignExists,
   createDynamicClient,
   loadCampaignPortfolio,
   registerClientId,
   resolveCampaignIntake,
 } from "@/lib/sales/onboardingStore";
+import { seedCampaign } from "@/lib/sales/pilotSeeds";
+
+function isFoundingId(id: string): id is ClientId {
+  return (clientIds as readonly string[]).includes(id);
+}
 
 const json = (data: unknown, status = 200) =>
   Response.json(data, {
@@ -37,18 +57,14 @@ const resolveIntakeSchema = z.strictObject({
 });
 
 export async function GET(req: Request) {
-  const role = await getStaffRole(req);
-  if (!role) return json({ error: "Admin access required." }, 401);
-  const data = loadCampaignPortfolio();
-  if (role !== "admin") {
-    data.portfolio.launch = { ...data.portfolio.launch, founderSpent: 0 };
-  }
-  return json(data);
+  const staff = await getStaffIdentity(req);
+  if (!staff) return json({ error: "Admin access required." }, 401);
+  return json(filterPortfolioForStaff(loadCampaignPortfolio(), staff));
 }
 
 export async function POST(req: Request) {
-  const role = await getStaffRole(req);
-  if (!role) return json({ error: "Admin access required." }, 401);
+  const staff = await getStaffIdentity(req);
+  if (!staff) return json({ error: "Admin access required." }, 401);
   if (
     req.headers.get("content-type")?.split(";")[0].trim() !== "application/json"
   )
@@ -71,8 +87,15 @@ export async function POST(req: Request) {
         const client = createDynamicClient(
           parsed.data.name,
           parsed.data.website,
+          staff.role === "manager" ? staff.managerId : undefined,
         );
-        return json({ client, ...loadCampaignPortfolio() }, 201);
+        return json(
+          {
+            client: sanitizeCampaignForRole(client, staff.role),
+            ...filterPortfolioForStaff(loadCampaignPortfolio(), staff),
+          },
+          201,
+        );
       } catch (e) {
         return json(
           {
@@ -87,10 +110,30 @@ export async function POST(req: Request) {
       if (!parsed.success) {
         return json({ error: "Invalid intake action." }, 400);
       }
-      try {
+      if (isGrowthLab(parsed.data.clientId)) {
         return json(
-          resolveCampaignIntake(parsed.data.clientId, parsed.data.decision),
+          {
+            error:
+              "Marvoz Growth Lab is an internal agency workspace and does not accept external onboarding intake.",
+          },
+          403,
         );
+      }
+      if (!canStaffAccess(staff, parsed.data.clientId)) {
+        return json(
+          { error: "You do not have access to this client campaign." },
+          403,
+        );
+      }
+      try {
+        const resolved = resolveCampaignIntake(
+          parsed.data.clientId,
+          parsed.data.decision,
+        );
+        return json({
+          revision: resolved.revision,
+          value: sanitizeCampaignForRole(resolved.value, staff.role),
+        });
       } catch (e) {
         return json(
           {
@@ -118,7 +161,7 @@ export async function POST(req: Request) {
   }
   const { value, revision } = result.data;
   const key = "id" in value ? value.id : "launch";
-  if (!("id" in value) && role !== "admin") {
+  if (!("id" in value) && staff.role !== "admin") {
     return json(
       {
         error:
@@ -128,8 +171,46 @@ export async function POST(req: Request) {
     );
   }
   return transaction(() => {
+    if ("id" in value) {
+      if (staff.role === "manager") {
+        if (!campaignExists(value.id)) {
+          return json(
+            { error: "Managers cannot create campaigns via direct update." },
+            403,
+          );
+        }
+        if (!canAccess(value.id, staff.managerId)) {
+          return json(
+            { error: "You do not have access to this client campaign." },
+            403,
+          );
+        }
+      }
+      if (isGrowthLab(value.id)) {
+        if (!campaignExists(value.id)) {
+          return json(
+            {
+              error:
+                "Marvoz Growth Lab must be initialized before direct campaign updates.",
+            },
+            409,
+          );
+        }
+        if (value.intake !== undefined && value.intake !== null) {
+          return json(
+            {
+              error:
+                "Marvoz Growth Lab is an internal agency workspace and cannot attach client onboarding intake.",
+            },
+            400,
+          );
+        }
+      }
+    }
+
     const name = "campaign:" + key;
-    if ((setting<{ revision: number }>(name)?.revision ?? 0) !== revision)
+    const currentStored = setting<{ revision: number; value: Campaign }>(name);
+    if ((currentStored?.revision ?? 0) !== revision)
       return json(
         {
           error:
@@ -137,9 +218,74 @@ export async function POST(req: Request) {
         },
         409,
       );
-    const saved = { revision: revision + 1, value };
+
+    let nextValue = value;
+    if ("id" in value && staff.role === "manager") {
+      const existingCampaign =
+        currentStored?.value ??
+        (isFoundingId(value.id) ? seedCampaign(value.id) : null);
+      if (!existingCampaign) {
+        return json({ error: "Client campaign not found." }, 404);
+      }
+      const existingTargetsById = new Map(
+        existingCampaign.targets.map((t) => [t.id, t]),
+      );
+      const mergedTargets = value.targets.map((t) => {
+        const prev = existingTargetsById.get(t.id);
+        if (!prev) {
+          return {
+            ...t,
+            feeStatus: "Unearned" as const,
+            paymentNote: "",
+          };
+        }
+        const preserveIntroduced =
+          prev.feeStatus === "Earned" ||
+          prev.feeStatus === "Invoiced" ||
+          prev.feeStatus === "Paid";
+        return {
+          ...t,
+          introduced:
+            preserveIntroduced && !t.introduced ? prev.introduced : t.introduced,
+          feeStatus: prev.feeStatus,
+          paymentNote: prev.paymentNote,
+        };
+      });
+      const candidate: Campaign = {
+        ...value,
+        fee: existingCampaign.fee,
+        terms: existingCampaign.terms,
+        cap: existingCampaign.cap,
+        advance: existingCampaign.advance,
+        expenses: existingCampaign.expenses,
+        targets: mergedTargets,
+      };
+      const reparsed = campaignSchema.safeParse(candidate);
+      if (!reparsed.success) {
+        const issue = reparsed.error.issues[0];
+        return json(
+          {
+            error:
+              issue?.code === "custom"
+                ? issue.message
+                : "Check the campaign fields, dates and HTTPS links.",
+          },
+          400,
+        );
+      }
+      nextValue = reparsed.data;
+    }
+
+    const saved = { revision: revision + 1, value: nextValue };
     saveSetting(name, saved);
-    if ("id" in value) registerClientId(value.id);
+    if ("id" in nextValue) {
+      registerClientId(nextValue.id);
+      return json({
+        revision: saved.revision,
+        value: sanitizeCampaignForRole(nextValue, staff.role),
+      });
+    }
     return json(saved);
   });
+
 }

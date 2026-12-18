@@ -61,6 +61,52 @@ export function db() {
         code_hash TEXT UNIQUE NOT NULL,
         body TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS research_tables(
+        id TEXT PRIMARY KEY,
+        client_id TEXT NOT NULL DEFAULT '',
+        name TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        body TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS research_rows(
+        id TEXT PRIMARY KEY,
+        table_id TEXT NOT NULL REFERENCES research_tables(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        company TEXT NOT NULL,
+        website TEXT NOT NULL,
+        domain TEXT NOT NULL,
+        meta TEXT NOT NULL DEFAULT '{}',
+        cells TEXT NOT NULL DEFAULT '{}',
+        state TEXT NOT NULL DEFAULT 'idle',
+        lease TEXT,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS research_rows_by_table ON research_rows(table_id, position);
+      CREATE INDEX IF NOT EXISTS research_rows_by_state ON research_rows(state, updated_at);
+      CREATE TABLE IF NOT EXISTS gtm_items(
+        id TEXT PRIMARY KEY,
+        client_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        target_id TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT '',
+        due TEXT NOT NULL DEFAULT '',
+        data TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS gtm_items_client_kind ON gtm_items(client_id, kind, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS gtm_items_client_updated ON gtm_items(client_id, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS gtm_items_client_target ON gtm_items(client_id, target_id);
+      CREATE TABLE IF NOT EXISTS gtm_audit(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        client_id TEXT NOT NULL,
+        actor TEXT NOT NULL,
+        action TEXT NOT NULL,
+        at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS gtm_audit_client_at ON gtm_audit(client_id, at DESC);
     `);
     sql.exec("BEGIN IMMEDIATE");
     if (!sql.prepare("SELECT 1 FROM settings WHERE name='imported'").get()) {

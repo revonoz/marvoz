@@ -7,9 +7,14 @@ import {
   safeModel,
   updateAiConfig,
 } from "@/lib/aiConfig";
+import { testApolloKey, testHunterKey } from "@/lib/emailWaterfall";
 import { testSerpApi } from "@/lib/serpApi";
 import { scrapePage } from "@/lib/siteCrawl";
-import { requestSearch, SearchError, searchProviders } from "@/lib/webSearch";
+import {
+  enrichmentProviders,
+  requestSearch,
+  SearchError,
+} from "@/lib/webSearch";
 import {
   providerKey,
   geminiKey,
@@ -47,9 +52,11 @@ async function handle(request: Request) {
   try {
     const params = new URL(request.url).searchParams;
     if (params.has("provider")) {
-      const parsed = z.enum(searchProviders).safeParse(params.get("provider"));
+      const parsed = z
+        .enum(enrichmentProviders)
+        .safeParse(params.get("provider"));
       if (!parsed.success)
-        return json({ error: "Unknown search provider." }, 400);
+        return json({ error: "Unknown enrichment provider." }, 400);
       const provider = parsed.data;
       if (request.method === "DELETE") storeKey(null, provider);
       if (request.method === "POST") {
@@ -66,6 +73,8 @@ async function handle(request: Request) {
         if (provider === "firecrawl")
           await scrapePage(key, "https://example.com/");
         else if (provider === "serpapi") await testSerpApi(key);
+        else if (provider === "hunter") await testHunterKey(key);
+        else if (provider === "apollo") await testApolloKey(key);
         else await requestSearch(key, "example.com", 1);
         if (action === "save") storeKey(key, provider);
       }
@@ -121,6 +130,10 @@ async function handle(request: Request) {
         serpapi: keyStatus("serpapi"),
         firecrawl: keyStatus("firecrawl"),
         exa: keyStatus("exa"),
+      },
+      emailKeys: {
+        hunter: keyStatus("hunter"),
+        apollo: keyStatus("apollo"),
       },
       availableModels:
         request.method === "GET"
