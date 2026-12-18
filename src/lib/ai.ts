@@ -22,7 +22,10 @@ import type {
   WebResearchResult,
 } from "./types";
 
-export const CATEGORY_WEIGHTS: Record<CategoryKey, { label: string; weight: number }> = {
+export const CATEGORY_WEIGHTS: Record<
+  CategoryKey,
+  { label: string; weight: number }
+> = {
   websiteInfo: { label: "Company Fit, Positioning & Funnel", weight: 30 },
   security: { label: "Security & Email Deliverability", weight: 20 },
   digitalFootprint: { label: "Digital Footprint & MarTech", weight: 25 },
@@ -81,7 +84,12 @@ const INDUSTRY_RULES: IndustryRule[] = [
         "MedTech & Wearables",
       ],
       companySize: "Startups to Mid-Market OEMs (10–1,000 employees)",
-      decisionMakers: ["VP of Hardware Engineering", "CTO", "Head of R&D", "Product Engineering Director"],
+      decisionMakers: [
+        "VP of Hardware Engineering",
+        "CTO",
+        "Head of R&D",
+        "Product Engineering Director",
+      ],
       buyingTriggers: [
         "New hardware product launch",
         "Board respin / chip shortage",
@@ -93,7 +101,8 @@ const INDUSTRY_RULES: IndustryRule[] = [
         "PCB/firmware integration risk",
         "Lack of in-house embedded specialists",
       ],
-      dealMotion: "Architecture review → NRE scope / Prototype contract (30–120 days)",
+      dealMotion:
+        "Architecture review → NRE scope / Prototype contract (30–120 days)",
     },
   },
   {
@@ -112,7 +121,12 @@ const INDUSTRY_RULES: IndustryRule[] = [
         "Construction & Infrastructure",
       ],
       companySize: "Mid-Market to Enterprise (100–5,000+ employees)",
-      decisionMakers: ["VP of Operations", "Procurement Director", "Plant Manager", "Supply Chain Lead"],
+      decisionMakers: [
+        "VP of Operations",
+        "Procurement Director",
+        "Plant Manager",
+        "Supply Chain Lead",
+      ],
       buyingTriggers: [
         "Supplier consolidation",
         "Quality/ISO compliance audit",
@@ -136,9 +150,19 @@ const INDUSTRY_RULES: IndustryRule[] = [
     businessModel: "B2B Service & Contract Logistics",
     salesMotion: "Consultative Quote & Account-Based Sales",
     icp: {
-      targetIndustries: ["E-Commerce & Retail Brands", "Wholesale Distributors", "Manufacturing", "CPG"],
+      targetIndustries: [
+        "E-Commerce & Retail Brands",
+        "Wholesale Distributors",
+        "Manufacturing",
+        "CPG",
+      ],
       companySize: "Mid-Market (50–2,000 employees)",
-      decisionMakers: ["VP of Supply Chain", "Logistics Director", "COO", "Head of Fulfillment"],
+      decisionMakers: [
+        "VP of Supply Chain",
+        "Logistics Director",
+        "COO",
+        "Head of Fulfillment",
+      ],
       buyingTriggers: [
         "Peak-season capacity crunch",
         "Rising freight costs",
@@ -169,9 +193,22 @@ const INDUSTRY_RULES: IndustryRule[] = [
         "Healthcare Facilities",
       ],
       companySize: "Mid-Market to Enterprise (50–5,000+ employees)",
-      decisionMakers: ["VP of Facilities", "Real Estate Director", "Project Executive", "CFO"],
-      buyingTriggers: ["New site build-out", "Renovation budget approval", "Safety/compliance mandate"],
-      painPointsSolved: ["Budget overruns", "Project timeline delays", "Safety & regulatory liability"],
+      decisionMakers: [
+        "VP of Facilities",
+        "Real Estate Director",
+        "Project Executive",
+        "CFO",
+      ],
+      buyingTriggers: [
+        "New site build-out",
+        "Renovation budget approval",
+        "Safety/compliance mandate",
+      ],
+      painPointsSolved: [
+        "Budget overruns",
+        "Project timeline delays",
+        "Safety & regulatory liability",
+      ],
       dealMotion: "RFP / Site walkthrough & phased bid (60–180 days)",
     },
   },
@@ -184,7 +221,12 @@ const INDUSTRY_RULES: IndustryRule[] = [
     businessModel: "B2B Healthcare / Enterprise Solutions",
     salesMotion: "Enterprise Compliance-Led Sales",
     icp: {
-      targetIndustries: ["Hospital Systems", "Specialty Clinics", "Pharma & Biotech", "Health Insurers"],
+      targetIndustries: [
+        "Hospital Systems",
+        "Specialty Clinics",
+        "Pharma & Biotech",
+        "Health Insurers",
+      ],
       companySize: "Mid-Market to Enterprise (100–10,000+ employees)",
       decisionMakers: [
         "Chief Medical Officer",
@@ -192,8 +234,16 @@ const INDUSTRY_RULES: IndustryRule[] = [
         "Compliance Officer",
         "Healthcare IT Director",
       ],
-      buyingTriggers: ["HIPAA/compliance audit", "Patient throughput pressure", "EHR modernization"],
-      painPointsSolved: ["Regulatory exposure", "Operational bottlenecks", "Fragmented clinical workflows"],
+      buyingTriggers: [
+        "HIPAA/compliance audit",
+        "Patient throughput pressure",
+        "EHR modernization",
+      ],
+      painPointsSolved: [
+        "Regulatory exposure",
+        "Operational bottlenecks",
+        "Fragmented clinical workflows",
+      ],
       dealMotion: "Committee review + Security/HIPAA sign-off (90–240 days)",
     },
   },
@@ -213,9 +263,24 @@ const INDUSTRY_RULES: IndustryRule[] = [
         "CFO Offices",
       ],
       companySize: "SMB to Enterprise (20–5,000+ employees)",
-      decisionMakers: ["CFO", "General Counsel", "VP of Finance", "Controller", "Founder/CEO"],
-      buyingTriggers: ["Fundraising or M&A event", "Annual audit deadline", "Regulatory expansion", "Risk review"],
-      painPointsSolved: ["Audit & compliance exposure", "Manual financial reporting", "Cash-flow blind spots"],
+      decisionMakers: [
+        "CFO",
+        "General Counsel",
+        "VP of Finance",
+        "Controller",
+        "Founder/CEO",
+      ],
+      buyingTriggers: [
+        "Fundraising or M&A event",
+        "Annual audit deadline",
+        "Regulatory expansion",
+        "Risk review",
+      ],
+      painPointsSolved: [
+        "Audit & compliance exposure",
+        "Manual financial reporting",
+        "Cash-flow blind spots",
+      ],
       dealMotion: "Executive consultation & proposal (30–120 days)",
     },
   },
@@ -228,11 +293,31 @@ const INDUSTRY_RULES: IndustryRule[] = [
     businessModel: "B2B Retainer & Project Services",
     salesMotion: "Inbound Authority & Outbound Relationship Sales",
     icp: {
-      targetIndustries: ["B2B SaaS", "Mid-Market Enterprises", "E-Commerce", "Professional Services"],
+      targetIndustries: [
+        "B2B SaaS",
+        "Mid-Market Enterprises",
+        "E-Commerce",
+        "Professional Services",
+      ],
       companySize: "SMB to Mid-Market (15–1,000 employees)",
-      decisionMakers: ["CMO", "VP of Growth", "VP of Sales", "COO", "Founder/CEO"],
-      buyingTriggers: ["Missed pipeline targets", "New product launch", "Leadership change", "Capacity gap"],
-      painPointsSolved: ["Stalled growth or lead quality", "Lack of specialist bandwidth", "Slow execution"],
+      decisionMakers: [
+        "CMO",
+        "VP of Growth",
+        "VP of Sales",
+        "COO",
+        "Founder/CEO",
+      ],
+      buyingTriggers: [
+        "Missed pipeline targets",
+        "New product launch",
+        "Leadership change",
+        "Capacity gap",
+      ],
+      painPointsSolved: [
+        "Stalled growth or lead quality",
+        "Lack of specialist bandwidth",
+        "Slow execution",
+      ],
       dealMotion: "Discovery call → Custom proposal / Retainer (14–60 days)",
     },
   },
@@ -245,17 +330,32 @@ const INDUSTRY_RULES: IndustryRule[] = [
     businessModel: "Subscription SaaS / Product-Led or Sales-Led",
     salesMotion: "Demo / Free Trial + Account Executive",
     icp: {
-      targetIndustries: ["Technology & SaaS", "Mid-Market Digital Teams", "Enterprise Operations"],
+      targetIndustries: [
+        "Technology & SaaS",
+        "Mid-Market Digital Teams",
+        "Enterprise Operations",
+      ],
       companySize: "SMB to Enterprise (25–5,000+ employees)",
-      decisionMakers: ["VP of Engineering", "Head of Product", "VP of Operations", "CTO", "RevOps Lead"],
+      decisionMakers: [
+        "VP of Engineering",
+        "Head of Product",
+        "VP of Operations",
+        "CTO",
+        "RevOps Lead",
+      ],
       buyingTriggers: [
         "Tool sprawl",
         "Manual spreadsheet bottlenecks",
         "Scaling headcount",
         "Security questionnaire",
       ],
-      painPointsSolved: ["Disconnected workflows", "Slow team execution", "Lack of real-time visibility"],
-      dealMotion: "Self-serve trial or Demo → Pilot → Annual contract (14–90 days)",
+      painPointsSolved: [
+        "Disconnected workflows",
+        "Slow team execution",
+        "Lack of real-time visibility",
+      ],
+      dealMotion:
+        "Self-serve trial or Demo → Pilot → Annual contract (14–90 days)",
     },
   },
 ];
@@ -268,11 +368,28 @@ const DEFAULT_RULE: IndustryRule = {
   businessModel: "B2B Commercial Sales",
   salesMotion: "Consultative Inbound & Outbound Sales",
   icp: {
-    targetIndustries: ["Mid-Market Enterprises", "Growing B2B Teams", "Regional Commercial Operators"],
+    targetIndustries: [
+      "Mid-Market Enterprises",
+      "Growing B2B Teams",
+      "Regional Commercial Operators",
+    ],
     companySize: "SMB to Mid-Market (20–1,000 employees)",
-    decisionMakers: ["Founder / CEO", "COO", "VP of Operations", "Department Director"],
-    buyingTriggers: ["Operational scaling", "Cost optimization", "Vendor replacement"],
-    painPointsSolved: ["Process inefficiency", "Inconsistent delivery", "Hidden operational costs"],
+    decisionMakers: [
+      "Founder / CEO",
+      "COO",
+      "VP of Operations",
+      "Department Director",
+    ],
+    buyingTriggers: [
+      "Operational scaling",
+      "Cost optimization",
+      "Vendor replacement",
+    ],
+    painPointsSolved: [
+      "Process inefficiency",
+      "Inconsistent delivery",
+      "Hidden operational costs",
+    ],
     dealMotion: "Discovery call → Proposal / Contract (30–90 days)",
   },
 };
@@ -300,7 +417,9 @@ export function classifyCompanyAndIcp(
     }
   }
 
-  const coreOfferings = info.h2.filter((h) => h.length >= 6 && h.length <= 65).slice(0, 4);
+  const coreOfferings = info.h2
+    .filter((h) => h.length >= 6 && h.length <= 65)
+    .slice(0, 4);
 
   const whatTheyDo =
     info.metaDescription ||
@@ -316,13 +435,18 @@ export function classifyCompanyAndIcp(
       whatTheyDo: whatTheyDo.slice(0, 260),
       businessModel: bestRule.businessModel,
       salesMotion: bestRule.salesMotion,
-      coreOfferings: coreOfferings.length > 0 ? coreOfferings : [bestRule.niche],
+      coreOfferings:
+        coreOfferings.length > 0 ? coreOfferings : [bestRule.niche],
     },
     icpProfile: bestRule.icp,
   };
 }
 
-export function scoringSignals(info: WebsiteInfoResult, soc: SocialFootprintResult, isSaas: boolean) {
+export function scoringSignals(
+  info: WebsiteInfoResult,
+  soc: SocialFootprintResult,
+  isSaas: boolean,
+) {
   const hasHighIntentCta =
     info.funnel.hasDemoCta ||
     info.funnel.hasContactCta ||
@@ -338,9 +462,15 @@ export function scoringSignals(info: WebsiteInfoResult, soc: SocialFootprintResu
   const linkedIn = soc.linkedInOnSite ?? soc.hasLinkedIn;
   const linkedCount = soc.linkedCount ?? soc.detectedCount;
   const onSite = soc.profiles.filter(
-    (p) => !p.external && p.status !== "unknown" && p.status !== "missing" && p.status !== "discovered",
+    (p) =>
+      !p.external &&
+      p.status !== "unknown" &&
+      p.status !== "missing" &&
+      p.status !== "discovered",
   );
-  const handles = onSite.map((p) => p.handle.toLowerCase().replace(/[^a-z0-9]/g, "")).filter(Boolean);
+  const handles = onSite
+    .map((p) => p.handle.toLowerCase().replace(/[^a-z0-9]/g, ""))
+    .filter(Boolean);
   const consistency =
     soc.linkedCount === undefined
       ? soc.handleConsistency
@@ -363,21 +493,33 @@ export function scoringSignals(info: WebsiteInfoResult, soc: SocialFootprintResu
   };
 }
 export function businessFit(info: WebsiteInfoResult, industry: string) {
-  const corpus = [info.title, info.metaDescription, info.heroText, info.aboutPageText, info.bodyTextSample].join(
-    " ",
-  );
+  const corpus = [
+    info.title,
+    info.metaDescription,
+    info.heroText,
+    info.aboutPageText,
+    info.bodyTextSample,
+  ].join(" ");
   const matched = [
-    /\b(b2b|enterprise|procurement|wholesale|oem)\b/i.test(corpus) && "Business purchasing language",
-    /\b(businesses|companies|industrial|teams|organizations|manufacturing|suppliers)\b/i.test(corpus) &&
-      "Organizational audience",
+    /\b(b2b|enterprise|procurement|wholesale|oem)\b/i.test(corpus) &&
+      "Business purchasing language",
+    /\b(businesses|companies|industrial|teams|organizations|manufacturing|suppliers)\b/i.test(
+      corpus,
+    ) && "Organizational audience",
     info.trust.hasCaseStudies && "Customer stories",
     info.funnel.hasDemoCta && "Demo or sales conversation",
-    /talk to sales|request a quote|rfq/i.test(info.funnel.primaryCtas.join(" ")) && "Sales or quotation request",
+    /talk to sales|request a quote|rfq/i.test(
+      info.funnel.primaryCtas.join(" "),
+    ) && "Sales or quotation request",
     industry !== DEFAULT_RULE.industry && "Recognized industry",
   ].filter(Boolean);
   const signals = matched.length;
-  const consumer = /shopping cart|add to cart|free shipping|buy now/i.test(corpus);
-  const b2bConfidence = info.reachable ? Math.max(0, Math.min(95, signals * 18 - (consumer ? 25 : 0))) : 0;
+  const consumer = /shopping cart|add to cart|free shipping|buy now/i.test(
+    corpus,
+  );
+  const b2bConfidence = info.reachable
+    ? Math.max(0, Math.min(95, signals * 18 - (consumer ? 25 : 0)))
+    : 0;
   return { matched, signals, consumer, b2bConfidence };
 }
 export function buildDeterministicScoring(
@@ -385,11 +527,25 @@ export function buildDeterministicScoring(
   data: AnalyzerBundle,
   profile?: ReturnType<typeof classifyCompanyAndIcp>,
 ): AiScoringResult {
-  const { websiteInfo: info, security: sec, digitalFootprint: fp, socialFootprint: soc, digitalAge: age } = data;
-  const { companyProfile, icpProfile, isSaas } = profile || classifyCompanyAndIcp(target, info);
+  const {
+    websiteInfo: info,
+    security: sec,
+    digitalFootprint: fp,
+    socialFootprint: soc,
+    digitalAge: age,
+  } = data;
+  const { companyProfile, icpProfile, isSaas } =
+    profile || classifyCompanyAndIcp(target, info);
 
-  const { hasHighIntentCta, highFormFriction, linkedIn, verifiedExternal, linkedCount, consistency, brokenLinks } =
-    scoringSignals(info, soc, isSaas);
+  const {
+    hasHighIntentCta,
+    highFormFriction,
+    linkedIn,
+    verifiedExternal,
+    linkedCount,
+    consistency,
+    brokenLinks,
+  } = scoringSignals(info, soc, isSaas);
   // --- 1. Company Intelligence, Industry Fit & GTM Funnel (30%) ---
   let infoScore = 0;
   const infoStrengths: string[] = [];
@@ -398,12 +554,17 @@ export function buildDeterministicScoring(
     infoScore += 18;
     if (info.title && info.title.length >= 10) {
       infoScore += 10;
-      infoStrengths.push("Clear HTML title tag configured for search and brand clarity.");
+      infoStrengths.push(
+        "Clear HTML title tag configured for search and brand clarity.",
+      );
     } else infoIssues.push("Missing or overly short page <title>.");
     if (info.metaDescription && info.metaDescription.length >= 40) {
       infoScore += 10;
-      infoStrengths.push("Descriptive meta summary present for buyer discovery.");
-    } else infoIssues.push("Meta description is missing or too brief (<40 chars).");
+      infoStrengths.push(
+        "Descriptive meta summary present for buyer discovery.",
+      );
+    } else
+      infoIssues.push("Meta description is missing or too brief (<40 chars).");
     if (info.h1.length === 1) infoScore += 8;
     else
       infoIssues.push(
@@ -412,7 +573,10 @@ export function buildDeterministicScoring(
           : `Multiple <h1> tags (${info.h1.length}) dilute messaging hierarchy.`,
       );
     if (info.canonical && info.ogTitle) infoScore += 8;
-    else infoIssues.push("Incomplete canonical or Open Graph metadata for LinkedIn/B2B shares.");
+    else
+      infoIssues.push(
+        "Incomplete canonical or Open Graph metadata for LinkedIn/B2B shares.",
+      );
 
     // Industry-adapted conversion scoring!
     if (hasHighIntentCta) {
@@ -438,17 +602,29 @@ export function buildDeterministicScoring(
     } else {
       if (info.aboutPageText.length >= 120 || info.funnel.hasContactCta) {
         infoScore += 7;
-        infoStrengths.push("Clear company capabilities / inquiry pathway present for consultative buyers.");
+        infoStrengths.push(
+          "Clear company capabilities / inquiry pathway present for consultative buyers.",
+        );
       }
     }
 
-    if (info.funnel.bookingTools.length > 0 || (info.funnel.interactiveDemoTools?.length || 0) > 0) {
+    if (
+      info.funnel.bookingTools.length > 0 ||
+      (info.funnel.interactiveDemoTools?.length || 0) > 0
+    ) {
       infoScore += 6;
-      const instantTools = [...info.funnel.bookingTools, ...(info.funnel.interactiveDemoTools || [])];
-      infoStrengths.push(`Instant buyer routing / interactive tour detected: ${instantTools.join(", ")}.`);
+      const instantTools = [
+        ...info.funnel.bookingTools,
+        ...(info.funnel.interactiveDemoTools || []),
+      ];
+      infoStrengths.push(
+        `Instant buyer routing / interactive tour detected: ${instantTools.join(", ")}.`,
+      );
     }
     if (info.funnel.embeddedFormTools?.length) {
-      infoStrengths.push(`Embedded lead-capture form stack: ${info.funnel.embeddedFormTools.join(", ")}.`);
+      infoStrengths.push(
+        `Embedded lead-capture form stack: ${info.funnel.embeddedFormTools.join(", ")}.`,
+      );
     }
     if (highFormFriction) {
       infoScore -= 4;
@@ -457,11 +633,19 @@ export function buildDeterministicScoring(
       );
     }
 
-    if (info.trust.hasCaseStudies || info.trust.hasCustomerLogos || info.trust.hasTestimonials) {
+    if (
+      info.trust.hasCaseStudies ||
+      info.trust.hasCustomerLogos ||
+      info.trust.hasTestimonials
+    ) {
       infoScore += 9;
-      infoStrengths.push("B2B buyer proof detected (logos, case studies, or testimonials).");
+      infoStrengths.push(
+        "B2B buyer proof detected (logos, case studies, or testimonials).",
+      );
     } else {
-      infoIssues.push("Limited visible proof signals (case studies, logos, or testimonials).");
+      infoIssues.push(
+        "Limited visible proof signals (case studies, logos, or testimonials).",
+      );
     }
 
     if (info.trust.complianceMarkers.length > 0 || info.trust.hasTrustCenter) {
@@ -470,15 +654,22 @@ export function buildDeterministicScoring(
         `Compliance & trust markers present: ${[...info.trust.complianceMarkers, info.trust.hasTrustCenter ? "Trust Center" : ""].filter(Boolean).join(", ")}.`,
       );
     } else {
-      infoIssues.push("No compliance, certification, or security trust signal detected.");
+      infoIssues.push(
+        "No compliance, certification, or security trust signal detected.",
+      );
     }
 
     if (brokenLinks > 0) {
       infoScore -= Math.min(10, brokenLinks * 3);
-      infoIssues.push(`${brokenLinks} sampled internal link(s) returned errors.`);
+      infoIssues.push(
+        `${brokenLinks} sampled internal link(s) returned errors.`,
+      );
     }
   } else {
-    infoIssues.push(info.error || "Homepage HTML could not be fetched (possible WAF/bot block or downtime).");
+    infoIssues.push(
+      info.error ||
+        "Homepage HTML could not be fetched (possible WAF/bot block or downtime).",
+    );
     infoScore = 0;
   }
   infoScore = clamp(infoScore);
@@ -497,35 +688,60 @@ export function buildDeterministicScoring(
 
   if (sec.tls.valid) {
     secScore += 14;
-    secStrengths.push(`Valid TLS certificate (${sec.tls.issuer}, ${sec.tls.daysRemaining ?? "?"} days left).`);
-  } else secIssues.push(`TLS certificate issue: ${sec.tls.error || "invalid or expiring"}.`);
+    secStrengths.push(
+      `Valid TLS certificate (${sec.tls.issuer}, ${sec.tls.daysRemaining ?? "?"} days left).`,
+    );
+  } else
+    secIssues.push(
+      `TLS certificate issue: ${sec.tls.error || "invalid or expiring"}.`,
+    );
 
   const presentHeaders = sec.headers.filter((h) => h.present);
-  secScore += Math.round((presentHeaders.length / Math.max(1, sec.headers.length)) * 28);
-  const missingHighHeaders = sec.headers.filter((h) => !h.present && h.severity === "high");
-  if (sec.headers.some((h) => h.severity === "high") && missingHighHeaders.length === 0) {
-    secStrengths.push("Core high-severity security headers (HSTS & CSP) are configured.");
+  secScore += Math.round(
+    (presentHeaders.length / Math.max(1, sec.headers.length)) * 28,
+  );
+  const missingHighHeaders = sec.headers.filter(
+    (h) => !h.present && h.severity === "high",
+  );
+  if (
+    sec.headers.some((h) => h.severity === "high") &&
+    missingHighHeaders.length === 0
+  ) {
+    secStrengths.push(
+      "Core high-severity security headers (HSTS & CSP) are configured.",
+    );
   } else if (missingHighHeaders.length) {
-    secIssues.push(`Missing critical HTTP security header(s): ${missingHighHeaders.length}.`);
+    secIssues.push(
+      `Missing critical HTTP security header(s): ${missingHighHeaders.length}.`,
+    );
   }
 
   const dnsUnknown = sec.emailDeliverability.dnsUnknown || [];
   if (sec.emailDeliverability.mxRecords.length > 0) {
     secScore += 8;
-    secStrengths.push(`Email MX configured (${sec.emailDeliverability.mxProvider}).`);
-  } else if (!dnsUnknown.includes("MX")) secIssues.push("No MX records found on root domain.");
+    secStrengths.push(
+      `Email MX configured (${sec.emailDeliverability.mxProvider}).`,
+    );
+  } else if (!dnsUnknown.includes("MX"))
+    secIssues.push("No MX records found on root domain.");
 
   if ((sec.emailDeliverability.spfEstimate || 0) > 10)
-    secIssues.push("Nested SPF evaluation could exceed 10 DNS terms. Check actual senders.");
+    secIssues.push(
+      "Nested SPF evaluation could exceed 10 DNS terms. Check actual senders.",
+    );
   const spfStrict = sec.emailDeliverability.spfStrictness;
   const spfLookups = sec.emailDeliverability.spfLookupCount ?? 0;
   if (sec.emailDeliverability.hasSpf) {
     if (spfStrict === "invalid" || spfLookups > 10) {
       secScore += 2;
-      secIssues.push(`Review SPF records and DNS evaluation limits (${spfLookups} top-level terms).`);
+      secIssues.push(
+        `Review SPF records and DNS evaluation limits (${spfLookups} top-level terms).`,
+      );
     } else if (spfStrict === "permissive" || spfStrict === "neutral") {
       secScore += 3;
-      secIssues.push(`Weak SPF qualifier (${spfStrict}) leaves domain open to spoofing.`);
+      secIssues.push(
+        `Weak SPF qualifier (${spfStrict}) leaves domain open to spoofing.`,
+      );
     } else {
       secScore += 7;
       secStrengths.push(
@@ -535,33 +751,47 @@ export function buildDeterministicScoring(
   } else if (!dnsUnknown.includes("SPF"))
     secIssues.push("Missing SPF record — hurts outbound B2B deliverability.");
 
-  if (sec.emailDeliverability.dmarcPolicy === "reject" || sec.emailDeliverability.dmarcPolicy === "quarantine") {
+  if (
+    sec.emailDeliverability.dmarcPolicy === "reject" ||
+    sec.emailDeliverability.dmarcPolicy === "quarantine"
+  ) {
     secScore += 10;
     secStrengths.push(
       `Enforced DMARC policy (p=${sec.emailDeliverability.dmarcPolicy}${sec.emailDeliverability.dmarcHasReporting ? ", rua reporting active" : ""}).`,
     );
     if (sec.emailDeliverability.dmarcHasReporting === false) {
-      secIssues.push("DMARC lacks aggregate reporting (rua=) to monitor spoofed outbound mail.");
+      secIssues.push(
+        "DMARC lacks aggregate reporting (rua=) to monitor spoofed outbound mail.",
+      );
     }
   } else if (sec.emailDeliverability.hasDmarc) {
     secScore += 5;
-    secIssues.push("DMARC is monitoring-only (p=none) — spoofing risk remains.");
+    secIssues.push(
+      "DMARC is monitoring-only (p=none) — spoofing risk remains.",
+    );
   } else {
     if (!dnsUnknown.includes("DMARC"))
-      secIssues.push("Missing DMARC record — outbound deliverability and spoofing exposure.");
+      secIssues.push(
+        "Missing DMARC record — outbound deliverability and spoofing exposure.",
+      );
   }
 
   if (sec.emailDeliverability.dkimSelectorsFound.length > 0) {
     secScore += 5;
-    secStrengths.push(`DKIM selector(s) verified: ${sec.emailDeliverability.dkimSelectorsFound.join(", ")}.`);
-  } else if (!dnsUnknown.includes("DKIM")) secIssues.push("No common DKIM selector detected.");
+    secStrengths.push(
+      `DKIM selector(s) verified: ${sec.emailDeliverability.dkimSelectorsFound.join(", ")}.`,
+    );
+  } else if (!dnsUnknown.includes("DKIM"))
+    secIssues.push("No common DKIM selector detected.");
 
   if (sec.emailDeliverability.hasMtaSts || sec.emailDeliverability.hasBimi) {
     const extras = [
       sec.emailDeliverability.hasMtaSts && "MTA-STS",
       sec.emailDeliverability.hasBimi && "BIMI brand logo",
     ].filter(Boolean);
-    secStrengths.push(`Advanced outbound email trust active: ${extras.join(" & ")}.`);
+    secStrengths.push(
+      `Advanced outbound email trust active: ${extras.join(" & ")}.`,
+    );
   }
   secScore = clamp(secScore);
 
@@ -587,45 +817,66 @@ export function buildDeterministicScoring(
   const blockedAi = fp.aiCrawlers.filter((c) => !c.allowed);
   if (fp.aiCrawlers.length && blockedAi.length === 0) {
     fpScore += 10;
-    fpStrengths.push("AI crawlers (GPTBot, ClaudeBot, PerplexityBot) are permitted.");
+    fpStrengths.push(
+      "AI crawlers (GPTBot, ClaudeBot, PerplexityBot) are permitted.",
+    );
   } else if (blockedAi.length) {
     fpScore += 3;
-    fpIssues.push(`AI crawler(s) blocked in robots.txt: ${blockedAi.map((b) => b.bot).join(", ")}.`);
+    fpIssues.push(
+      `AI crawler(s) blocked in robots.txt: ${blockedAi.map((b) => b.bot).join(", ")}.`,
+    );
   }
 
   if (fp.jsonLdTypes.length > 0) {
     fpScore += 14;
-    fpStrengths.push(`Structured data (JSON-LD) found: ${fp.jsonLdTypes.slice(0, 4).join(", ")}.`);
+    fpStrengths.push(
+      `Structured data (JSON-LD) found: ${fp.jsonLdTypes.slice(0, 4).join(", ")}.`,
+    );
   } else fpIssues.push("No JSON-LD structured data detected.");
 
   if (fp.martech.analytics.length > 0) {
     fpScore += 14;
-    fpStrengths.push(`Analytics stack detected: ${fp.martech.analytics.join(", ")}.`);
+    fpStrengths.push(
+      `Analytics stack detected: ${fp.martech.analytics.join(", ")}.`,
+    );
   } else fpIssues.push("No analytics tracking detected.");
 
   if (fp.martech.crmAndMap.length > 0) {
     fpScore += 10;
     fpStrengths.push(`CRM/MAP detected: ${fp.martech.crmAndMap.join(", ")}.`);
   }
-  if (fp.martech.adPixels.length > 0 || (fp.martech.abmAndIntent?.length || 0) > 0) {
+  if (
+    fp.martech.adPixels.length > 0 ||
+    (fp.martech.abmAndIntent?.length || 0) > 0
+  ) {
     fpScore += 8;
     if (fp.martech.adPixels.length > 0) {
-      fpStrengths.push(`Paid acquisition pixel(s): ${fp.martech.adPixels.join(", ")}.`);
+      fpStrengths.push(
+        `Paid acquisition pixel(s): ${fp.martech.adPixels.join(", ")}.`,
+      );
     }
     if (fp.martech.abmAndIntent?.length) {
-      fpStrengths.push(`ABM / visitor deanonymization active: ${fp.martech.abmAndIntent.join(", ")}.`);
+      fpStrengths.push(
+        `ABM / visitor deanonymization active: ${fp.martech.abmAndIntent.join(", ")}.`,
+      );
     }
   } else {
-    fpIssues.push("No B2B retargeting or ABM visitor deanonymization pixel detected.");
+    fpIssues.push(
+      "No B2B retargeting or ABM visitor deanonymization pixel detected.",
+    );
   }
   if (fp.martech.consentAndCompliance?.length) {
-    fpStrengths.push(`Enterprise privacy consent stack: ${fp.martech.consentAndCompliance.join(", ")}.`);
+    fpStrengths.push(
+      `Enterprise privacy consent stack: ${fp.martech.consentAndCompliance.join(", ")}.`,
+    );
   }
 
   const activeSubs = fp.subdomains.filter((s) => s.resolves);
   if (activeSubs.length >= 2) {
     fpScore += 8;
-    fpStrengths.push(`Active GTM subdomains: ${activeSubs.map((s) => s.subdomain).join(", ")}.`);
+    fpStrengths.push(
+      `Active GTM subdomains: ${activeSubs.map((s) => s.subdomain).join(", ")}.`,
+    );
   } else if (activeSubs.length === 1) fpScore += 4;
 
   if (fp.contentVelocity?.status === "Active (<30d)") {
@@ -658,7 +909,9 @@ export function buildDeterministicScoring(
         : "LinkedIn company profile linked on the website.",
     );
     if (verifiedExternal)
-      socIssues.push("The verified LinkedIn page was not linked from the sampled website pages.");
+      socIssues.push(
+        "The verified LinkedIn page was not linked from the sampled website pages.",
+      );
   }
   socScore += Math.min(40, linkedCount * 10);
   if (linkedCount >= 3) {
@@ -672,10 +925,14 @@ export function buildDeterministicScoring(
     socIssues.push("Inconsistent handles across linked social channels.");
   }
   if (soc.linkedInSnippet?.followers) {
-    socStrengths.push(`LinkedIn audience footprint: ${soc.linkedInSnippet.followers}.`);
+    socStrengths.push(
+      `LinkedIn audience footprint: ${soc.linkedInSnippet.followers}.`,
+    );
   }
   if (soc.githubOrg?.blogDomainVerified) {
-    socStrengths.push(`GitHub organization verified (${soc.githubOrg.publicRepos} public repos).`);
+    socStrengths.push(
+      `GitHub organization verified (${soc.githubOrg.publicRepos} public repos).`,
+    );
   }
   if (soc.founderLedSignal?.detected) {
     socStrengths.push(
@@ -708,13 +965,16 @@ export function buildDeterministicScoring(
       ageStrengths.push(`Growth-stage domain maturity (${bestAge} years).`);
     } else {
       ageScore = 48;
-      ageIssues.push(`Young domain (${bestAge} years) — lower historical authority.`);
+      ageIssues.push(
+        `Young domain (${bestAge} years) — lower historical authority.`,
+      );
     }
   } else {
     ageIssues.push("Could not verify domain age via RDAP or Wayback Machine.");
   }
   if (age.registrar) ageStrengths.push(`Registrar: ${age.registrar}.`);
-  if (age.earliestArchiveDate) ageStrengths.push(`Earliest Wayback snapshot: ${age.earliestArchiveDate}.`);
+  if (age.earliestArchiveDate)
+    ageStrengths.push(`Earliest Wayback snapshot: ${age.earliestArchiveDate}.`);
   ageScore = clamp(ageScore);
 
   const categories: Record<CategoryKey, CategoryScore> = {
@@ -772,13 +1032,25 @@ export function buildDeterministicScoring(
   if (dnsUnknown.length) categories.security.weight = 0;
   if (bestAge === null) categories.digitalAge.weight = 0;
   if (socialUnknown)
-    categories.socialFootprint.weight = linkedCount ? categories.socialFootprint.weight * 0.55 : 0;
-  const totalWeight = Object.values(categories).reduce((sum, c) => sum + c.weight, 0);
-  for (const c of Object.values(categories)) c.weight = (c.weight * 100) / totalWeight;
-  const overallScore = clamp(
-    Object.values(categories).reduce((acc, cat) => acc + cat.score * (cat.weight / 100), 0),
+    categories.socialFootprint.weight = linkedCount
+      ? categories.socialFootprint.weight * 0.55
+      : 0;
+  const totalWeight = Object.values(categories).reduce(
+    (sum, c) => sum + c.weight,
+    0,
   );
-  const { signals, consumer, b2bConfidence } = businessFit(info, companyProfile.industry);
+  for (const c of Object.values(categories))
+    c.weight = (c.weight * 100) / totalWeight;
+  const overallScore = clamp(
+    Object.values(categories).reduce(
+      (acc, cat) => acc + cat.score * (cat.weight / 100),
+      0,
+    ),
+  );
+  const { signals, consumer, b2bConfidence } = businessFit(
+    info,
+    companyProfile.industry,
+  );
   const isB2B = b2bConfidence >= 35;
 
   // Jargon check for diagnosis only (no rewrites exposed!)
@@ -798,7 +1070,9 @@ export function buildDeterministicScoring(
 
   const positioningAudit: PositioningAudit = {
     fiveSecondVerdict:
-      info.h1.length > 0 && info.h1[0].split(" ").length >= 4 && jargonFlags.length <= 1
+      info.h1.length > 0 &&
+      info.h1[0].split(" ").length >= 4 &&
+      jargonFlags.length <= 1
         ? "Clear"
         : info.h1.length > 0
           ? "Somewhat Clear"
@@ -817,7 +1091,8 @@ export function buildDeterministicScoring(
 
   if (
     !dnsUnknown.includes("DMARC") &&
-    (!sec.emailDeliverability.hasDmarc || sec.emailDeliverability.dmarcPolicy === "none")
+    (!sec.emailDeliverability.hasDmarc ||
+      sec.emailDeliverability.dmarcPolicy === "none")
   ) {
     lockedFixTeasers.push({
       phase: "Week 1",
@@ -910,19 +1185,32 @@ export function buildDeterministicScoring(
         : 12) +
       (info.h1.length === 1 ? 15 : 6) +
       (info.metaDescription.length >= 40 ? 15 : 5) +
-      (info.funnel.hasDemoCta || info.funnel.hasContactCta || (isSaas && info.funnel.hasTrialCta) ? 30 : 8),
+      (info.funnel.hasDemoCta ||
+      info.funnel.hasContactCta ||
+      (isSaas && info.funnel.hasTrialCta)
+        ? 30
+        : 8),
   );
   const cfoScore = clamp(
     (info.trust.hasCaseStudies ? 32 : 8) +
       (info.trust.hasCustomerLogos || info.trust.hasTestimonials ? 24 : 6) +
       (info.trust.reviewBadges.length > 0 ? 16 : 4) +
-      ((isSaas ? info.funnel.hasPublicPricing : info.aboutPageText.length >= 120) ? 28 : 10),
+      ((
+        isSaas ? info.funnel.hasPublicPricing : info.aboutPageText.length >= 120
+      )
+        ? 28
+        : 10),
   );
   const itSecScore = clamp(
     (sec.tls.valid ? 25 : 0) +
-      Math.round((presentHeaders.length / Math.max(1, sec.headers.length)) * 25) +
-      (info.trust.hasTrustCenter || info.trust.complianceMarkers.length > 0 ? 25 : 0) +
-      (sec.emailDeliverability.dmarcPolicy === "reject" || sec.emailDeliverability.dmarcPolicy === "quarantine"
+      Math.round(
+        (presentHeaders.length / Math.max(1, sec.headers.length)) * 25,
+      ) +
+      (info.trust.hasTrustCenter || info.trust.complianceMarkers.length > 0
+        ? 25
+        : 0) +
+      (sec.emailDeliverability.dmarcPolicy === "reject" ||
+      sec.emailDeliverability.dmarcPolicy === "quarantine"
         ? 25
         : sec.emailDeliverability.hasDmarc
           ? 12
@@ -930,7 +1218,8 @@ export function buildDeterministicScoring(
   );
 
   const growthData = info.growth || { careersPageExists: false, atsTools: [] };
-  const hiringActive = growthData.careersPageExists || growthData.atsTools.length > 0;
+  const hiringActive =
+    growthData.careersPageExists || growthData.atsTools.length > 0;
   const buyingCommittee: BuyingCommitteeReadiness = {
     champion: {
       score: championScore,
@@ -972,23 +1261,34 @@ export function buildDeterministicScoring(
     sec.emailDeliverability.spfStrictness === "invalid" ||
     sec.emailDeliverability.spfStrictness === "permissive" ||
     (sec.emailDeliverability.spfLookupCount ?? 0) > 10;
-  const outboundDeliverabilityRisk: PipelineLeakModel["outboundDeliverabilityRisk"] = dnsUnknown.length
-    ? "Unknown"
-    : !sec.emailDeliverability.hasSpf || !sec.emailDeliverability.hasDmarc || spfBroken
-      ? "High"
-      : sec.emailDeliverability.dmarcPolicy === "none" || sec.emailDeliverability.dkimSelectorsFound.length === 0
-        ? "Moderate"
-        : "Low";
+  const outboundDeliverabilityRisk: PipelineLeakModel["outboundDeliverabilityRisk"] =
+    dnsUnknown.length
+      ? "Unknown"
+      : !sec.emailDeliverability.hasSpf ||
+          !sec.emailDeliverability.hasDmarc ||
+          spfBroken
+        ? "High"
+        : sec.emailDeliverability.dmarcPolicy === "none" ||
+            sec.emailDeliverability.dkimSelectorsFound.length === 0
+          ? "Moderate"
+          : "Low";
 
-  const defaultDealSizeUsd = /Manufacturing|Construction|Healthcare/i.test(companyProfile.industry)
+  const defaultDealSizeUsd = /Manufacturing|Construction|Healthcare/i.test(
+    companyProfile.industry,
+  )
     ? 45000
     : /Logistics|Financial|Consulting/i.test(companyProfile.industry)
       ? 25000
       : 15000;
 
   const leakDrivers: string[] = [];
-  if (positioningAudit.fiveSecondVerdict !== "Clear" || jargonFlags.length > 0) {
-    leakDrivers.push("Messaging & positioning friction lowering visitor-to-inquiry conversion.");
+  if (
+    positioningAudit.fiveSecondVerdict !== "Clear" ||
+    jargonFlags.length > 0
+  ) {
+    leakDrivers.push(
+      "Messaging & positioning friction lowering visitor-to-inquiry conversion.",
+    );
   }
   if (highFormFriction) {
     leakDrivers.push(
@@ -996,9 +1296,14 @@ export function buildDeterministicScoring(
     );
   }
   if (!info.trust.hasCaseStudies || !info.trust.hasTrustCenter) {
-    leakDrivers.push("Missing buyer proof / compliance signals stalling mid-funnel deals.");
+    leakDrivers.push(
+      "Missing buyer proof / compliance signals stalling mid-funnel deals.",
+    );
   }
-  if (outboundDeliverabilityRisk !== "Low" && outboundDeliverabilityRisk !== "Unknown") {
+  if (
+    outboundDeliverabilityRisk !== "Low" &&
+    outboundDeliverabilityRisk !== "Unknown"
+  ) {
     leakDrivers.push(
       spfBroken
         ? "The public SPF configuration warrants review."
@@ -1006,7 +1311,9 @@ export function buildDeterministicScoring(
     );
   }
   if (leakDrivers.length === 0) {
-    leakDrivers.push("Potential gains from testing the homepage conversion path.");
+    leakDrivers.push(
+      "Potential gains from testing the homepage conversion path.",
+    );
   }
 
   const pipelineLeak: PipelineLeakModel = {
@@ -1034,14 +1341,18 @@ export function buildDeterministicScoring(
   }
   if (
     !dnsUnknown.includes("DMARC") &&
-    (!sec.emailDeliverability.hasDmarc || sec.emailDeliverability.dmarcPolicy === "none")
+    (!sec.emailDeliverability.hasDmarc ||
+      sec.emailDeliverability.dmarcPolicy === "none")
   ) {
     week1QuickWins.push({
-      title: sec.emailDeliverability.hasDmarc ? "Enforce DMARC Email Policy" : "Publish DMARC DNS Record",
+      title: sec.emailDeliverability.hasDmarc
+        ? "Enforce DMARC Email Policy"
+        : "Publish DMARC DNS Record",
       category: "Security & Deliverability",
       impact: "High",
       effort: "Low",
-      explanation: "Review alignment and aggregate reports with the domain owner before changing policy.",
+      explanation:
+        "Review alignment and aggregate reports with the domain owner before changing policy.",
     });
   }
   if (missingHighHeaders.length > 0) {
@@ -1050,7 +1361,8 @@ export function buildDeterministicScoring(
       category: "Security",
       impact: "High",
       effort: "Low",
-      explanation: "Enterprise buyers and security questionnaires flag missing HSTS/CSP headers immediately.",
+      explanation:
+        "Enterprise buyers and security questionnaires flag missing HSTS/CSP headers immediately.",
       snippetLabel: "Example Nginx / CDN Headers",
       snippet: `add_header Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" always;\nadd_header X-Content-Type-Options "nosniff" always;\nadd_header X-Frame-Options "DENY" always;\nadd_header Referrer-Policy "strict-origin-when-cross-origin" always;`,
     });
@@ -1095,7 +1407,8 @@ export function buildDeterministicScoring(
       category: "Digital Footprint",
       impact: "Medium",
       effort: "Low",
-      explanation: "Improves rich search snippets and strengthens entity recognition for AI answer engines.",
+      explanation:
+        "Improves rich search snippets and strengthens entity recognition for AI answer engines.",
       snippetLabel: "HTML <head> JSON-LD Snippet",
       snippet: `<script type="application/ld+json">\n{\n  "@context": "https://schema.org",\n  "@type": "Organization",\n  "name": "${target.companyName}",\n  "url": "${target.url}"\n}\n</script>`,
     });
@@ -1106,7 +1419,8 @@ export function buildDeterministicScoring(
       category: "MarTech & GTM",
       impact: "Medium",
       effort: "Low",
-      explanation: "Enables B2B company-level visitor demographics and account-based retargeting.",
+      explanation:
+        "Enables B2B company-level visitor demographics and account-based retargeting.",
     });
   }
 
@@ -1138,18 +1452,36 @@ export function buildDeterministicScoring(
         : positioningAudit.fiveSecondVerdict === "Somewhat Clear"
           ? 14
           : 6) +
-      (info.funnel.bookingTools.length > 0 || (info.funnel.interactiveDemoTools?.length || 0) > 0 ? 18 : 0) +
-      (info.funnel.formCount > 0 || (info.funnel.embeddedFormTools?.length || 0) > 0 ? 12 : 0) +
-      ((isSaas ? info.funnel.hasPublicPricing : info.aboutPageText.length >= 120 || info.funnel.hasContactCta)
+      (info.funnel.bookingTools.length > 0 ||
+      (info.funnel.interactiveDemoTools?.length || 0) > 0
+        ? 18
+        : 0) +
+      (info.funnel.formCount > 0 ||
+      (info.funnel.embeddedFormTools?.length || 0) > 0
+        ? 12
+        : 0) +
+      ((
+        isSaas
+          ? info.funnel.hasPublicPricing
+          : info.aboutPageText.length >= 120 || info.funnel.hasContactCta
+      )
         ? 10
         : 0) +
-      (info.trust.hasCaseStudies || info.trust.hasCustomerLogos || info.trust.hasTestimonials ? 10 : 0) -
+      (info.trust.hasCaseStudies ||
+      info.trust.hasCustomerLogos ||
+      info.trust.hasTestimonials
+        ? 10
+        : 0) -
       (highFormFriction ? 10 : 0),
   );
   const inboundSignals = [
     info.funnel.ctaIntentTier ? `CTA tier: ${info.funnel.ctaIntentTier}` : "",
-    info.funnel.bookingTools.length ? `Routing: ${info.funnel.bookingTools.join(", ")}` : "",
-    info.funnel.interactiveDemoTools?.length ? `Tour: ${info.funnel.interactiveDemoTools.join(", ")}` : "",
+    info.funnel.bookingTools.length
+      ? `Routing: ${info.funnel.bookingTools.join(", ")}`
+      : "",
+    info.funnel.interactiveDemoTools?.length
+      ? `Tour: ${info.funnel.interactiveDemoTools.join(", ")}`
+      : "",
     info.funnel.embeddedFormTools?.length
       ? `Forms: ${info.funnel.embeddedFormTools.join(", ")}`
       : info.funnel.formCount > 0
@@ -1160,8 +1492,13 @@ export function buildDeterministicScoring(
   const abmTools = fp.martech.abmAndIntent || [];
   const outboundScore = clamp(
     (sec.emailDeliverability.mxRecords.length > 0 ? 14 : 0) +
-      (sec.emailDeliverability.hasSpf && !spfBroken ? 18 : sec.emailDeliverability.hasSpf ? 6 : 0) +
-      (sec.emailDeliverability.dmarcPolicy === "reject" || sec.emailDeliverability.dmarcPolicy === "quarantine"
+      (sec.emailDeliverability.hasSpf && !spfBroken
+        ? 18
+        : sec.emailDeliverability.hasSpf
+          ? 6
+          : 0) +
+      (sec.emailDeliverability.dmarcPolicy === "reject" ||
+      sec.emailDeliverability.dmarcPolicy === "quarantine"
         ? 22
         : sec.emailDeliverability.hasDmarc
           ? 10
@@ -1176,8 +1513,12 @@ export function buildDeterministicScoring(
     sec.emailDeliverability.hasSpf
       ? `SPF: ${sec.emailDeliverability.spfLookupCount ?? 0}/10 lookups`
       : "SPF missing",
-    abmTools.length ? `ABM/Intent: ${abmTools.join(", ")}` : "No ABM tag observed",
-    fp.martech.crmAndMap.length ? `CRM: ${fp.martech.crmAndMap.join(", ")}` : "",
+    abmTools.length
+      ? `ABM/Intent: ${abmTools.join(", ")}`
+      : "No ABM tag observed",
+    fp.martech.crmAndMap.length
+      ? `CRM: ${fp.martech.crmAndMap.join(", ")}`
+      : "",
   ].filter(Boolean);
 
   const reviewDirs = soc.reviewDirectories || [];
@@ -1187,7 +1528,10 @@ export function buildDeterministicScoring(
       (consistency === "consistent" ? 10 : consistency === "mixed" ? 4 : 0) +
       (reviewDirs.length > 0 || info.trust.reviewBadges.length > 0 ? 16 : 0) +
       (soc.founderLedSignal?.detected ? 6 : 0) +
-      (soc.githubOrg?.blogDomainVerified || fp.contentVelocity?.status === "Active (<30d)" ? 6 : 0),
+      (soc.githubOrg?.blogDomainVerified ||
+      fp.contentVelocity?.status === "Active (<30d)"
+        ? 6
+        : 0),
   );
   const socialAuthSignals = [
     linkedIn
@@ -1212,7 +1556,11 @@ export function buildDeterministicScoring(
     (fp.hasRobotsTxt ? 12 : 0) +
       (fp.hasSitemapXml ? 14 : 0) +
       (fp.hasLlmsTxt ? 4 : 0) +
-      (fp.aiCrawlers.length && blockedAi.length === 0 ? 20 : fp.aiCrawlers.length ? 8 : 10) +
+      (fp.aiCrawlers.length && blockedAi.length === 0
+        ? 20
+        : fp.aiCrawlers.length
+          ? 8
+          : 10) +
       (fp.jsonLdTypes.length > 0 ? 18 : 0) +
       (fp.aiReadiness?.hasEntityGraph ? 16 : 0) +
       (fp.aiReadiness?.ssrReadable !== false && info.wordCount >= 80 ? 16 : 0),
@@ -1222,7 +1570,9 @@ export function buildDeterministicScoring(
     fp.aiCrawlers.length
       ? `${fp.aiCrawlers.length - blockedAi.length}/${fp.aiCrawlers.length} AI bots allowed`
       : "Default crawler rules",
-    fp.jsonLdTypes.length ? `Schema: ${fp.jsonLdTypes.slice(0, 3).join(", ")}` : "No JSON-LD schema",
+    fp.jsonLdTypes.length
+      ? `Schema: ${fp.jsonLdTypes.slice(0, 3).join(", ")}`
+      : "No JSON-LD schema",
     fp.contentVelocity?.status && fp.contentVelocity.status !== "Unknown"
       ? `Velocity: ${fp.contentVelocity.status}`
       : "",
@@ -1263,7 +1613,9 @@ export function buildDeterministicScoring(
       summary: dnsUnknown.length
         ? "Some DNS checks were unavailable."
         : "Infrastructure signals only. Actual campaigns, replies and inbox placement are unknown.",
-      signals: dnsUnknown.length ? ["Incomplete checks · " + dnsUnknown.join(", ")] : outboundSignals.slice(0, 4),
+      signals: dnsUnknown.length
+        ? ["Incomplete checks · " + dnsUnknown.join(", ")]
+        : outboundSignals.slice(0, 4),
     },
     socialAuthority: {
       score: socialAuthScore,
@@ -1316,9 +1668,13 @@ export function buildDeterministicScoring(
     positioningAudit,
     executiveSummary: !isB2B
       ? "Insufficient evidence to confirm a B2B sales motion. Review the source material before relying on these estimates."
-      : `${target.companyName} (${target.domain}) operates in ${companyProfile.industry} (${companyProfile.niche}) and scored ${overallScore}/100 (${scoreToGrade(overallScore)}) against industry-adjusted B2B benchmarks. The diagnostic highlights where buyers may need more clarity, proof or a simpler way to get in touch.`,
-    topStrengths: allStrengths.length ? allStrengths : ["Website is publicly accessible for B2B buyers."],
-    criticalGaps: allIssues.length ? allIssues : ["Opportunities identified for continued GTM optimization."],
+      : `${target.companyName} (${target.domain}) operates in ${companyProfile.industry} (${companyProfile.niche}) and was reviewed against industry-adjusted B2B benchmarks. The diagnostic highlights where buyers may need more clarity, proof or a simpler way to get in touch.`,
+    topStrengths: allStrengths.length
+      ? allStrengths
+      : ["Website is publicly accessible for B2B buyers."],
+    criticalGaps: allIssues.length
+      ? allIssues
+      : ["Opportunities identified for continued GTM optimization."],
     lockedFixCount: lockedFixTeasers.length,
     lockedFixTeasers,
     adminPlaybook,

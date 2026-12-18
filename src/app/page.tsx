@@ -20,11 +20,10 @@ import {
   Zap,
 } from "lucide-react";
 import { MarvozDivider, MarvozMark } from "@/components/MarvozLogo";
-import { DeltaBadge, getGradeBadgeClass } from "@/components/ScoreRing";
 import type { ProgressEvent, ProgressStepId, ReportSummary } from "@/lib/types";
 
 const STEP_LABELS: Record<
-  Exclude<ProgressStepId, "complete" | "error">,
+  Exclude<ProgressStepId, "complete" | "error" | "visual">,
   string
 > = {
   resolving: "Resolve Company / Domain",
@@ -36,9 +35,27 @@ const STEP_LABELS: Record<
   analyzing_age: "Digital Age (RDAP + Wayback)",
   analyzing_web_research: "AI Web Search (News, LinkedIn & Mentions)",
   analyzing_competitors: "Head-to-Head Competitor Benchmark",
-  visual: "Desktop conversion audit",
   ai_scoring: "Industry Classification, ICP & Diagnostic Score",
 };
+
+function getWorkspaceReadinessBadge(score: number) {
+  if (score >= 72) {
+    return {
+      label: "Strong",
+      cls: "border-emerald-200 bg-emerald-50 text-emerald-800",
+    };
+  }
+  if (score >= 48) {
+    return {
+      label: "Developing",
+      cls: "border-amber-200 bg-amber-50 text-amber-800",
+    };
+  }
+  return {
+    label: "High Opportunity",
+    cls: "border-rose-200 bg-rose-50 text-rose-800",
+  };
+}
 
 function formatAccessCodeInput(value: string) {
   const trimmedStart = value.replace(/^\s+/, "");
@@ -66,8 +83,6 @@ export default function HomePage() {
   const [competitor1, setCompetitor1] = useState("");
   const [competitor2, setCompetitor2] = useState("");
 
-  const [vision, setVision] = useState(false);
-  const [visual, setVisual] = useState(true);
   const [discover, setDiscover] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState("");
@@ -182,8 +197,8 @@ export default function HomePage() {
           competitors: showCompetitors
             ? [competitor1, competitor2].map((t) => t.trim()).filter(Boolean)
             : [],
-          visual,
-          vision: visual && vision,
+          visual: false,
+          vision: false,
           discover,
         },
         setProgress,
@@ -227,7 +242,6 @@ export default function HomePage() {
   }, [authenticated, router]);
 
   const orderedSteps = Object.keys(STEP_LABELS).filter((step) => {
-    if (step === "visual") return visual || !!progress.visual;
     if (step === "analyzing_competitors") {
       return Boolean(
         progress.analyzing_competitors ||
@@ -236,7 +250,7 @@ export default function HomePage() {
       );
     }
     return true;
-  }) as Array<Exclude<ProgressStepId, "complete" | "error">>;
+  }) as Array<Exclude<ProgressStepId, "complete" | "error" | "visual">>;
 
   return (
     <div className="min-h-screen bg-[#F5F4F0] text-[#181C1B]">
@@ -484,57 +498,26 @@ export default function HomePage() {
               )}
               <fieldset
                 disabled={scanning}
-                className="mt-4 grid gap-2 border-t border-[#DCD9CF] px-1 pt-4 text-xs sm:grid-cols-2"
+                className="mt-4 border-t border-[#DCD9CF] px-1 pt-4 text-xs"
               >
-                {[
-                  {
-                    label: "Desktop audit",
-                    text: "First-screen conversion check",
-                    value: visual,
-                    change: setVisual,
-                  },
-                  {
-                    label: "Find competitors",
-                    text: "Fill up to two benchmark slots",
-                    value: discover,
-                    change: setDiscover,
-                  },
-                ].map((option, i) => (
-                  <label
-                    key={option.label}
-                    className="flex cursor-pointer items-start gap-2 rounded-xl bg-[#F5F4F0] p-3 has-checked:bg-[#E4EFE8]"
-                  >
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 accent-[#143D32]"
-                      checked={option.value}
-                      disabled={i > 0 && aiMode !== "gemini"}
-                      onChange={(e) => option.change(e.target.checked)}
-                    />
-                    <span>
-                      <strong>{option.label}</strong>
-                      <span className="mt-1 block text-[11px] text-[#555E5B]">
-                        {i > 0 && aiMode !== "gemini"
-                          ? "Requires a Gemini key"
-                          : option.text}
-                      </span>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-              {aiMode === "gemini" && visual && (
-                <label className="mt-3 flex items-center gap-2 px-1 text-xs">
+                <label className="flex cursor-pointer items-start gap-2 rounded-xl bg-[#F5F4F0] p-3 has-checked:bg-[#E4EFE8]">
                   <input
-                    className="accent-[#143D32]"
-                    disabled={scanning}
                     type="checkbox"
-                    checked={vision}
-                    onChange={(e) => setVision(e.target.checked)}
-                  />{" "}
-                  Send the desktop screenshot to Gemini for a brief conversion
-                  analysis
+                    className="mt-0.5 accent-[#143D32]"
+                    checked={discover}
+                    disabled={aiMode !== "gemini"}
+                    onChange={(e) => setDiscover(e.target.checked)}
+                  />
+                  <span>
+                    <strong>Find competitors</strong>
+                    <span className="mt-1 block text-[11px] text-[#555E5B]">
+                      {aiMode !== "gemini"
+                        ? "Requires a Gemini key"
+                        : "Fill up to two benchmark slots"}
+                    </span>
+                  </span>
                 </label>
-              )}
+              </fieldset>
               <p className="mt-3 px-2 pb-1 text-[11px] text-[#555E5B]">
                 Marvoz uses search, crawling and AI providers to research public
                 company information. We retain the report and a private company
@@ -626,55 +609,51 @@ export default function HomePage() {
                       <thead className="border-b border-[#DCD9CF] bg-[#F5F4F0] font-mono text-[11px] font-semibold uppercase tracking-wider text-[#555E5B]">
                         <tr>
                           <th className="px-5 py-3">Company</th>
-                          <th className="px-5 py-3">Score</th>
-                          <th className="px-5 py-3">Mode</th>
+                          <th className="px-5 py-3">Readiness</th>
                           <th className="px-5 py-3">Date</th>
                           <th className="px-5 py-3 text-right">Action</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#DCD9CF]/70">
-                        {recentReports.map((r) => (
-                          <tr key={r.id} className="hover:bg-[#F5F4F0]/60">
-                            <td className="px-5 py-3.5">
-                              <div className="font-semibold text-[#181C1B]">
-                                {r.companyName}
-                              </div>
-                              <div className="text-xs text-[#555E5B]">
-                                {r.domain}
-                                {r.competitorCount > 0
-                                  ? ` · +${r.competitorCount} comp`
-                                  : ""}
-                              </div>
-                            </td>
-                            <td className="px-5 py-3.5">
-                              <div className="flex items-center gap-2">
+                        {recentReports.map((r) => {
+                          const readiness = getWorkspaceReadinessBadge(
+                            r.overallScore,
+                          );
+                          return (
+                            <tr key={r.id} className="hover:bg-[#F5F4F0]/60">
+                              <td className="px-5 py-3.5">
+                                <div className="font-semibold text-[#181C1B]">
+                                  {r.companyName}
+                                </div>
+                                <div className="text-xs text-[#555E5B]">
+                                  {r.domain}
+                                  {r.competitorCount > 0
+                                    ? ` · +${r.competitorCount} comp`
+                                    : ""}
+                                </div>
+                              </td>
+                              <td className="px-5 py-3.5">
                                 <span
-                                  className={`tabular-nums inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getGradeBadgeClass(r.grade)}`}
+                                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${readiness.cls}`}
                                 >
-                                  {r.overallScore}/100 ({r.grade})
+                                  {readiness.label}
                                 </span>
-                                <DeltaBadge delta={r.scoreDelta} />
-                              </div>
-                            </td>
-                            <td className="px-5 py-3.5 text-xs text-[#555E5B]">
-                              {r.mode === "gemini"
-                                ? "Gemini AI"
-                                : "Evidence Engine"}
-                            </td>
-                            <td className="tabular-nums px-5 py-3.5 font-mono text-xs text-[#555E5B]">
-                              {new Date(r.createdAt).toLocaleDateString()}
-                            </td>
-                            <td className="px-5 py-3.5 text-right">
-                              <Link
-                                href={`/report/${r.id}`}
-                                className="apple-press inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-[#143D32] hover:bg-[#143D32]/5 hover:text-[#0F2E26]"
-                              >
-                                View Report
-                                <ArrowRight className="h-3.5 w-3.5" />
-                              </Link>
-                            </td>
-                          </tr>
-                        ))}
+                              </td>
+                              <td className="tabular-nums px-5 py-3.5 font-mono text-xs text-[#555E5B]">
+                                {new Date(r.createdAt).toLocaleDateString()}
+                              </td>
+                              <td className="px-5 py-3.5 text-right">
+                                <Link
+                                  href={`/report/${r.id}`}
+                                  className="apple-press inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-[#143D32] hover:bg-[#143D32]/5 hover:text-[#0F2E26]"
+                                >
+                                  View Report
+                                  <ArrowRight className="h-3.5 w-3.5" />
+                                </Link>
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>

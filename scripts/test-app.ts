@@ -57,6 +57,15 @@ export async function testApp() {
       },
       overallScore: 55,
       grade: "D",
+      capabilities: {
+        selfServeBooking: true,
+        publicPricing: true,
+        buyerProof: true,
+        enforcedDmarc: true,
+        abmOrAdPixels: true,
+        activeContent: true,
+        aiCrawlerReady: true,
+      },
     },
   ];
   test.visual = {
@@ -668,7 +677,6 @@ export async function testApp() {
       const res = await request(url, cookie);
       const text = await res.text();
       assert.equal(res.status, 200, url);
-      assert.ok(text.includes("Head-to-Head Competitor Benchmark"));
       assert.doesNotMatch(
         text,
         /AI search visibility|#visibility|legacy-search-/i,
@@ -677,8 +685,14 @@ export async function testApp() {
         text,
         /NEXT_HTTP_ERROR_FALLBACK|Buyer simulations|Competitive battlecards|GTM action tracker|legacy-phone|legacy-copy-marker|device=mobile/,
       );
+      assert.doesNotMatch(
+        text,
+        /#visual|First-screen conversion audit|Desktop AI marker|Short AI impact|Desktop audit/,
+      );
       return text;
     };
+    const hiddenFromClient =
+      /GTM readiness score|Head-to-Head Competitor Benchmark|Auto-Generated Ideal Customer Profile|Company &(?:amp;)? Industry Intelligence|Interactive Pipeline Leak Model|4\. Social Footprint|5\. Digital Age|Enforced DMARC|ABM \/ Ad Pixels|AI Search Ready|Evidence behind the score|#evidence|admin-only-score-marker|Desktop fallback marker|Desktop AI marker|First-screen conversion audit|private-implementation-marker/;
     const clientPage = await view("/report/" + test.id, client);
     assert.ok(!clientPage.includes(internal) && !clientPage.includes(inv.code));
     assert.doesNotMatch(
@@ -686,36 +700,36 @@ export async function testApp() {
       /private-capuf-campaign-marker|marvoz\.com/i,
     );
     assert.match(load(clientPage)("footer").text(), /Marvoz · marvoz\.ai/);
-    assert.doesNotMatch(
-      clientPage,
-      /Evidence behind the score|#evidence|admin-only-score-marker|Desktop fallback marker/,
-    );
+    assert.doesNotMatch(clientPage, hiddenFromClient);
+    assert.ok(!clientPage.includes(test.scoring.overallScore + "/100"));
     assert.ok(
-      clientPage.includes("Desktop AI marker") &&
-        clientPage.includes("Short AI impact") &&
+      clientPage.includes("Competitor Snapshot") &&
+        clientPage.includes("Your biggest growth barriers") &&
+        clientPage.includes("How buyers experience") &&
+        clientPage.includes("Easy Call Booking") &&
         clientPage.includes("Ask the analyst"),
     );
     const preview = await view("/report/" + test.id + "?client=1", admin);
     for (const html of [preview, clientPage]) {
       assert.match(html, /Active service marker/);
+      assert.ok(html.includes("Competitor Snapshot"));
       assert.doesNotMatch(html, hidden);
-      assert.doesNotMatch(
-        html,
-        /Evidence behind the score|private-implementation-marker/,
-      );
+      assert.doesNotMatch(html, hiddenFromClient);
     }
     const adminPage = await view("/report/" + test.id, admin);
     const adminView = load(adminPage);
-    assert.equal(adminView("#evidence + #visual").length, 1);
-    for (const $ of [load(clientPage), adminView]) {
-      assert.match(
-        $("#visual").next().text(),
-        /Interactive Pipeline Leak Model/,
-      );
-    }
+    assert.equal(adminView("#visual").length, 0);
+    assert.equal(adminView("#evidence").length, 1);
     assert.ok(
       adminPage.includes(internal) &&
         adminPage.includes(privateEvidence) &&
+        adminPage.includes("Head-to-Head Competitor Benchmark") &&
+        adminPage.includes("Enforced DMARC") &&
+        adminPage.includes("ABM / Ad Pixels") &&
+        adminPage.includes("Interactive Pipeline Leak Model") &&
+        adminPage.includes("Auto-Generated Ideal Customer Profile") &&
+        adminPage.includes("4. Social Footprint") &&
+        adminPage.includes("30 / 60 / 90-Day Remediation Playbook") &&
         adminPage.includes("Evidence behind the score"),
     );
     assert.equal(
@@ -740,13 +754,15 @@ export async function testApp() {
     assert.doesNotMatch(shared, /private-capuf-campaign-marker|marvoz\.com/i);
     assert.match(load(shared)("footer").text(), /Marvoz · marvoz\.ai/);
     assert.ok(!shared.includes(internal) && !shared.includes(inv.code));
-    assert.doesNotMatch(
-      shared,
-      /Evidence behind the score|#evidence|admin-only-score-marker|Desktop AI marker|First-screen conversion audit|Ask the analyst/,
+    assert.ok(
+      shared.includes("Competitor Snapshot") &&
+        shared.includes("Your biggest growth barriers"),
     );
+    assert.doesNotMatch(shared, hiddenFromClient);
+    assert.doesNotMatch(shared, /Ask the analyst/);
     await request(path + "/share", client, undefined, "DELETE");
     const expired = await (await request("/share/" + link.token)).text();
-    assert.ok(!expired.includes("Head-to-Head Competitor Benchmark"));
+    assert.ok(!expired.includes("Competitor Snapshot"));
     const chat = async (cookie: string, question: string) =>
       (
         await request("/api/chat", cookie, { reportId: test.id, question })
@@ -1275,17 +1291,31 @@ export async function testApp() {
     );
     const response = await chat(client, "Why this score?");
     assert.equal(response.mode, "evidence");
-    assert.doesNotMatch(response.answer, /\[E\d+\]|admin-only-score-marker/);
+    assert.match(
+      response.answer,
+      /Strong Readiness|Developing Readiness|High Growth Opportunity/,
+    );
+    assert.doesNotMatch(
+      response.answer,
+      /\/100|\[E\d+\]|admin-only-score-marker/,
+    );
     assert.match(
       (await chat(client, "Show evidence behind the score")).answer,
-      /administrators only/,
+      /advisors only/i,
     );
     assert.match(
       (await chat(admin, "Show homepage information")).answer,
       /admin-only-score-marker/,
     );
+    const clientComp = await chat(
+      client,
+      "Where are our competitors stronger?",
+    );
+    assert.match(clientComp.answer, /Rival/);
+    assert.match(clientComp.answer, /booking|pricing|proof|content/i);
+    assert.doesNotMatch(clientComp.answer, /\/100|scored 55/);
     assert.match(
-      (await chat(client, "Where are our competitors stronger?")).answer,
+      (await chat(admin, "Where are our competitors stronger?")).answer,
       /Rival scored 55/,
     );
     assert.doesNotMatch(
@@ -1293,8 +1323,8 @@ export async function testApp() {
       /legacy-search-|Enable AI visibility/i,
     );
     const desktop = await chat(client, "Explain the visual audit");
-    assert.match(desktop.answer, /Desktop AI marker/);
-    assert.doesNotMatch(desktop.answer, /legacy-phone/);
+    assert.match(desktop.answer, /not included/i);
+    assert.doesNotMatch(desktop.answer, /Desktop AI marker|legacy-phone/);
     assert.equal(
       (await request(path + "/actions", client, {}, "PATCH")).status,
       404,
@@ -1306,12 +1336,20 @@ export async function testApp() {
         cookie: client,
         Prefer: "respond-async",
       },
-      body: JSON.stringify({ query: "gmail.com", visibility: true }),
+      body: JSON.stringify({
+        query: "gmail.com",
+        visibility: true,
+        visual: true,
+        vision: true,
+      }),
     });
     assert.equal(job.status, 202);
     const { id } = await job.json();
     const stored = db().prepare("SELECT input FROM jobs WHERE id=?").get(id)!;
-    assert.equal("visibility" in JSON.parse(String(stored.input)).input, false);
+    const storedInput = JSON.parse(String(stored.input)).input;
+    assert.equal("visibility" in storedInput, false);
+    assert.equal(storedInput.visual, false);
+    assert.equal(storedInput.vision, false);
     for (let n = 0; n < 20; n++) {
       const result = await (
         await request("/api/analyze?id=" + id, client)
@@ -1331,7 +1369,7 @@ export async function testApp() {
     assert.equal((await request(path, client)).status, 401);
     assert.equal((await request(path, await login(inv.code))).status, 200);
     console.log(
-      "Production HTTP checks passed. Verified report rendering, admin-only evidence, desktop audits, private and read-only views, jobs, chat and session lifecycle.",
+      "Production HTTP checks passed. Verified report rendering, admin-only evidence, private and read-only views, jobs, chat and session lifecycle.",
     );
   } finally {
     if (server.exitCode === null) {

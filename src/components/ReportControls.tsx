@@ -188,9 +188,9 @@ export function ReportControls({
               </button>
               <strong>Share a read-only diagnostic report</strong>
               <p className="my-2">
-                Anyone with the link can read the findings for seven days. The
-                desktop audit, score evidence, chat and private playbook stay
-                hidden. Creating a link replaces the previous one.
+                Anyone with the link can read the findings for seven days.
+                Internal diagnostics, score evidence, chat and the private
+                playbook stay hidden. Creating a link replaces the previous one.
               </p>
               {link && (
                 <div className="mb-2 flex gap-2">

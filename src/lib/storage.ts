@@ -7,6 +7,22 @@ import type { ClientSession } from "./auth";
 import type { FullReport, ReportSummary } from "./types";
 import { findInvite } from "./invites";
 
+/** Strips numeric scores and internal lock teasers from client-facing summaries. */
+export function sanitizeClientExecutiveSummary(text = "") {
+  return text
+    .replace(
+      /\d+ prioritized remediation opportunities were identified and locked pending a strategy review call\./,
+      "",
+    )
+    .replace(
+      /\band scored \d+\s*\/\s*100(?:\s*\([A-F][+-]?\))?/gi,
+      "and was reviewed",
+    )
+    .replace(/\b\d+\s*\/\s*100(?:\s*\([A-F][+-]?\))?/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 export function stripReportForClient(report: FullReport): FullReport {
   const {
     id,
@@ -149,10 +165,7 @@ export function stripReportForClient(report: FullReport): FullReport {
         differentiationNote: "",
         jargonFlags: [],
       },
-      executiveSummary: executiveSummary?.replace(
-        /\d+ prioritized remediation opportunities were identified and locked pending a strategy review call\./,
-        "",
-      ),
+      executiveSummary: sanitizeClientExecutiveSummary(executiveSummary),
       gtmReadiness: gtmReadiness && {
         primaryMotion: gtmReadiness.primaryMotion,
         inboundCapture: dimension(gtmReadiness.inboundCapture),

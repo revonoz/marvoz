@@ -250,7 +250,7 @@ export const introGuides: Guide[] = [
       "Select Ask the analyst to ask follow-up questions about the report, or select Export PDF to print or save a PDF copy.",
       "Select Share, then Create link for a 7-day read-only link, and Copy link to send it. Select Revoke link any time to turn off access right away.",
     ],
-    note: "Read-only Share links and Client report previews hide the desktop audit, score evidence, analyst chat, and private playbook. Creating a new share link automatically replaces the previous one for that report.",
+    note: "Read-only Share links and Client report previews show the 5-section executive brief and keep numeric scores, internal diagnostics, score evidence, analyst chat, and private playbooks hidden. Creating a new share link automatically replaces the previous one for that report.",
     keywords: [
       "share link",
       "revoke link",
